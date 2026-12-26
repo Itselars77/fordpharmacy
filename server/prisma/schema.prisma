@@ -77,3 +77,14 @@ model Expense {
   amount      Decimal  @db.Decimal(14, 2)
   spentOn     DateTime @db.Date
 }
+
+model Purchase {
+  id            String   @id @default(uuid())
+  supplierId    String
+  supplierName  String
+  invoiceNumber String
+  total         Decimal  @db.Decimal(14, 2)
+  lines         Json
+  createdAt     DateTime @default(now())
+  @@unique([supplierId, invoiceNumber])
+}

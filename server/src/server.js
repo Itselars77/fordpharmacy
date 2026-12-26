@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
 import { PrismaClient, Prisma } from '@prisma/client';
 import { z } from 'zod';
+import purchases from './purchases.js';
 
 const db = new PrismaClient();
 const app = express();
@@ -103,6 +104,7 @@ app.get('/api/sales/today', async (req, res) => {
   res.json(await db.sale.findMany({ where: { createdAt: { gte: from } }, orderBy: { createdAt: 'desc' } }));
 });
 
+purchases(app, db);
 const optional = z.string().trim().default('');
 const resources = {
   categories: ['category', z.object({ name: text }), { name: 'asc' }],

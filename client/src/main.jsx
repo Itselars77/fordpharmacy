@@ -4,10 +4,11 @@ import { api, Form, Table, day, tzs } from './lib.jsx';
 import Records from './pages/Records.jsx';
 import Medicines from './pages/Medicines.jsx';
 import Pos from './pages/Pos.jsx';
+import Purchases from './pages/Purchases.jsx';
 import './style.css';
 
-const pages = ['Dashboard', 'Medicines', 'Categories', 'Suppliers', 'Point of Sale', 'Sales History', 'Inventory & Stock', 'Expenses', 'Notifications', 'Settings'];
-const sources = ['/medicines', '/categories', '/suppliers', '/expenses', '/batches', '/sales'];
+const pages = ['Dashboard', 'Medicines', 'Categories', 'Suppliers', 'Purchases', 'Point of Sale', 'Sales History', 'Inventory & Stock', 'Expenses', 'Notifications', 'Settings'];
+const sources = ['/medicines', '/categories', '/suppliers', '/expenses', '/batches', '/sales', '/purchases'];
 
 function App() {
   const [data, setData] = useState(null);
@@ -15,8 +16,8 @@ function App() {
   const [error, setError] = useState('');
   async function reload() {
     try {
-      const [meds, categories, suppliers, expenses, batches, sales] = await Promise.all(sources.map((s) => api(s)));
-      setData({ meds, categories, suppliers, expenses, batches, sales }); setError('');
+      const [meds, categories, suppliers, expenses, batches, sales, purchases] = await Promise.all(sources.map((s) => api(s)));
+      setData({ meds, categories, suppliers, expenses, batches, sales, purchases }); setError('');
     } catch (e) { if (e.status === 401) setData(null); else setError(e.message); }
   }
   useEffect(() => { reload(); }, []);
@@ -29,7 +30,7 @@ function App() {
     </div>
   );
 
-  const { meds, categories, suppliers, expenses, batches, sales } = data;
+  const { meds, categories, suppliers, expenses, batches, sales, purchases } = data;
   const today = day(Date.now());
   const todays = sales.filter((s) => day(s.createdAt) === today);
   const profit = todays.flatMap((s) => s.items).reduce((n, i) => n + (i.unitPrice - i.unitCost) * i.quantity, 0);
@@ -56,6 +57,7 @@ function App() {
     'Medicines': <Medicines meds={meds} categories={categories} reload={reload} />,
     'Categories': records('categories', categories, [['name', 'Category name']]),
     'Suppliers': records('suppliers', suppliers, [['name', 'Supplier name'], ['phone', 'Phone'], ['address', 'Address']]),
+    'Purchases': <Purchases purchases={purchases} suppliers={suppliers} meds={meds} reload={reload} />,
     'Point of Sale': <Pos meds={meds} reload={reload} />,
     'Sales History': saleTable(sales),
     'Inventory & Stock': <div className="split">
