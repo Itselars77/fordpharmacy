@@ -5,9 +5,10 @@ import Records from './pages/Records.jsx';
 import Medicines from './pages/Medicines.jsx';
 import Pos from './pages/Pos.jsx';
 import Purchases from './pages/Purchases.jsx';
+import Reports from './pages/Reports.jsx';
 import './style.css';
 
-const pages = ['Dashboard', 'Medicines', 'Categories', 'Suppliers', 'Purchases', 'Point of Sale', 'Sales History', 'Inventory & Stock', 'Expenses', 'Notifications', 'Settings'];
+const pages = ['Dashboard', 'Medicines', 'Categories', 'Suppliers', 'Purchases', 'Point of Sale', 'Sales History', 'Inventory & Stock', 'Expenses', 'Reports', 'Notifications', 'Settings'];
 const sources = ['/medicines', '/categories', '/suppliers', '/expenses', '/batches', '/sales', '/purchases'];
 
 function App() {
@@ -69,6 +70,7 @@ function App() {
       </div>
     </div>,
     'Expenses': records('expenses', expenses, [['description', 'Description'], ['amount', 'Amount', 'number'], ['spentOn', 'Date', 'date']]),
+    'Reports': <Reports {...data} />,
     'Notifications': alertTable,
     'Settings': <div className="login"><h2>Change password</h2>
       <Form button="Change password" fields={[['current', 'Current password', 'password'], ['next', 'New password (8+ characters)', 'password']]} onSave={(d) => api('/password', d, 'PUT')} />

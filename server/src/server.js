@@ -105,6 +105,7 @@ app.get('/api/sales/today', async (req, res) => {
 });
 
 purchases(app, db);
+
 const optional = z.string().trim().default('');
 const resources = {
   categories: ['category', z.object({ name: text }), { name: 'asc' }],
@@ -117,7 +118,7 @@ for (const [path, [model, schema, orderBy]] of Object.entries(resources)) {
   app.put(`/api/${path}/:id`, async (req, res) => res.json(await db[model].update({ where: { id: req.params.id }, data: schema.parse(req.body) })));
 }
 app.get('/api/batches', async (req, res) => res.json(await db.batch.findMany({ include: { medicine: true }, orderBy: { expiryDate: 'asc' } })));
-app.get('/api/sales', async (req, res) => res.json(await db.sale.findMany({ take: 200, orderBy: { createdAt: 'desc' }, include: { items: { include: { batch: { include: { medicine: true } } } } } })));
+app.get('/api/sales', async (req, res) => res.json(await db.sale.findMany({ orderBy: { createdAt: 'desc' }, include: { items: { include: { batch: { include: { medicine: true } } } } } })));
 app.put('/api/password', async (req, res) => {
   const { current, next } = z.object({ current: z.string(), next: z.string().min(8) }).parse(req.body);
   const user = await db.user.findUnique({ where: { id: req.userId } });
