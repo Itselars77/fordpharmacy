@@ -2,6 +2,7 @@ import express from 'express';
 import cookieParser from 'cookie-parser';
 import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { PrismaClient, Prisma } from '@prisma/client';
 import { z } from 'zod';
 import purchases from './purchases.js';
@@ -22,11 +23,14 @@ app.post('/api/login', async (req, res) => {
   const user = await db.user.findUnique({ where: { username: String(req.body.username) } });
   if (!user || !(await bcrypt.compare(String(req.body.password), user.passwordHash))) throw fail('Wrong username or password', 401);
   tries = 0;
+  const keep = req.body.remember === true;
+  const life = (keep ? 7 * 24 : 12) * 3600e3;
   const token = crypto.randomBytes(32).toString('hex');
-  await db.session.create({ data: { tokenHash: hash(token), userId: user.id, expiresAt: new Date(Date.now() + 12 * 3600e3) } });
-  res.cookie('sid', token, { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production' }).json({ ok: true });
+  await db.session.create({ data: { tokenHash: hash(token), userId: user.id, expiresAt: new Date(Date.now() + life) } });
+  res.cookie('sid', token, { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', ...(keep && { maxAge: life }) }).json({ ok: true });
 });
 
+app.post('/api/auth/login', (req, res) => res.redirect(307, '/api/login'));
 app.use('/api', async (req, res, next) => {
   const s = req.cookies.sid && (await db.session.findUnique({ where: { tokenHash: hash(req.cookies.sid) } }));
   if (!s || s.expiresAt < new Date()) throw fail('Please sign in', 401);
@@ -56,21 +60,39 @@ app.get('/api/medicines', async (req, res) => {
 const text = z.string().trim().min(1);
 const Medicine = z.object({ name: text, unitName: text, sellingPrice: z.coerce.number().positive(), minimumStock: z.coerce.number().int().min(0),
   categoryId: z.string().optional().transform((v) => v || null), isActive: z.enum(['true', 'false']).default('true').transform((v) => v === 'true') });
-app.put('/api/medicines/:id', async (req, res) => res.json(await db.medicine.update({ where: { id: req.params.id }, data: Medicine.parse(req.body) })));
-app.post('/api/medicines', async (req, res) => res.json(await db.medicine.create({ data: Medicine.parse(req.body) })));
-
-const Stock = z.object({ medicineId: text, batchNumber: text, expiryDate: z.string().date(), unitCost: z.coerce.number().min(0), quantity: z.coerce.number().int().positive() });
-app.post('/api/stock', async (req, res) => {
-  const { quantity, expiryDate, ...b } = Stock.parse(req.body);
-  res.json(await db.batch.create({ data: { ...b, expiryDate: new Date(expiryDate), quantityRemaining: quantity } }));
+// Same name + same category = same medicine (ignores capitals and extra spaces)
+const same = (t) => t.trim().replace(/\s+/g, ' ').toLowerCase();
+async function checkMedicine(data, id) {
+  if (!data.categoryId) throw Object.assign(new Error('Choose a category'), { status: 400 });
+  const list = await db.medicine.findMany({ where: { categoryId: data.categoryId } });
+  if (list.some((m) => m.id !== id && same(m.name) === same(data.name))) throw Object.assign(new Error('This medicine already exists in that category'), { status: 409 });
+}
+app.delete('/api/categories/:id', async (req, res) => {
+  if (await db.medicine.count({ where: { categoryId: req.params.id } })) throw Object.assign(new Error('This category is used by medicines, so it cannot be deleted'), { status: 409 });
+  res.json(await db.category.delete({ where: { id: req.params.id } }));
+});
+app.put('/api/medicines/:id', async (req, res) => {
+  // Enable/Disable sends only isActive
+  const data = Object.keys(req.body).join() === 'isActive' ? z.object({ isActive: z.boolean() }).parse(req.body) : Medicine.parse(req.body);
+  if (data.name) {
+    // Editing must not re-enable a disabled medicine
+    if (req.body.isActive === undefined) delete data.isActive;
+    await checkMedicine(data, req.params.id);
+  }
+  res.json(await db.medicine.update({ where: { id: req.params.id }, data }));
+});
+app.post('/api/medicines', async (req, res) => {
+  const data = Medicine.parse(req.body);
+  await checkMedicine(data);
+  res.json(await db.medicine.create({ data }));
 });
 
 const SaleInput = z.object({
-  key: text, method: z.enum(['CASH', 'MOBILE_MONEY', 'CARD']),
+  key: text, customer: z.string().trim().max(100).default(''), method: z.enum(['CASH', 'MOBILE_MONEY', 'CARD']),
   items: z.array(z.object({ medicineId: text, quantity: z.number().int().positive() })).min(1),
 });
 app.post('/api/sales', async (req, res) => {
-  const { key, method, items } = SaleInput.parse(req.body);
+  const { key, customer, method, items } = SaleInput.parse(req.body);
   const sale = await db.$transaction(async (tx) => {
     const old = await tx.sale.findUnique({ where: { idempotencyKey: key } });
     if (old) return old;
@@ -94,7 +116,7 @@ app.post('/api/sales', async (req, res) => {
       if (need) throw fail(`Not enough stock of ${med.name}`, 409);
       total = total.plus(med.sellingPrice.times(item.quantity));
     }
-    return tx.sale.create({ data: { userId: req.userId, method, total, idempotencyKey: key, items: { create: lines } } });
+    return tx.sale.create({ data: { userId: req.userId, customer, method, total, idempotencyKey: key, items: { create: lines } } });
   });
   res.json(sale);
 });
@@ -106,25 +128,58 @@ app.get('/api/sales/today', async (req, res) => {
 
 purchases(app, db);
 
-const optional = z.string().trim().default('');
 const resources = {
   categories: ['category', z.object({ name: text }), { name: 'asc' }],
-  suppliers: ['supplier', z.object({ name: text, phone: optional, address: optional }), { name: 'asc' }],
   expenses: ['expense', z.object({ description: text, amount: z.coerce.number().positive(), spentOn: z.string().date().transform((d) => new Date(d)) }), { spentOn: 'desc' }],
 };
 for (const [path, [model, schema, orderBy]] of Object.entries(resources)) {
   app.get(`/api/${path}`, async (req, res) => res.json(await db[model].findMany({ orderBy })));
   app.post(`/api/${path}`, async (req, res) => res.json(await db[model].create({ data: schema.parse(req.body) })));
   app.put(`/api/${path}/:id`, async (req, res) => res.json(await db[model].update({ where: { id: req.params.id }, data: schema.parse(req.body) })));
+  app.delete(`/api/${path}/:id`, async (req, res) => res.json(await db[model].delete({ where: { id: req.params.id } })));
 }
 app.get('/api/batches', async (req, res) => res.json(await db.batch.findMany({ include: { medicine: true }, orderBy: { expiryDate: 'asc' } })));
 app.get('/api/sales', async (req, res) => res.json(await db.sale.findMany({ orderBy: { createdAt: 'desc' }, include: { items: { include: { batch: { include: { medicine: true } } } } } })));
+const profile = { username: true, fullName: true, phone: true, photo: true };
+app.get('/api/me', async (req, res) => res.json(await db.user.findUnique({ where: { id: req.userId }, select: profile })));
+app.put('/api/me', async (req, res) => {
+  const data = z.object({ fullName: z.string().trim().min(1), phone: z.string().trim().default('') }).parse(req.body);
+  res.json(await db.user.update({ where: { id: req.userId }, data, select: profile }));
+});
+app.put('/api/me/photo', async (req, res) => {
+  // Small JPEG prepared by the browser, or empty to remove it
+  const { photo } = z.object({ photo: z.string().max(95000).regex(/^(data:image\/jpeg;base64,[A-Za-z0-9+/=]+)?$/) }).parse(req.body);
+  res.json(await db.user.update({ where: { id: req.userId }, data: { photo }, select: profile }));
+});
 app.put('/api/password', async (req, res) => {
   const { current, next } = z.object({ current: z.string(), next: z.string().min(8) }).parse(req.body);
   const user = await db.user.findUnique({ where: { id: req.userId } });
   if (!(await bcrypt.compare(current, user.passwordHash))) throw fail('Current password is wrong');
   await db.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(next, 12) } });
   res.json({ ok: true });
+});
+
+// Start afresh: password + typed confirmation, backup first, login is kept
+app.post('/api/reset', async (req, res) => {
+  const { password, confirm, scope } = z.object({ password: z.string(), confirm: z.string(), scope: z.enum(['activity', 'all']) }).parse(req.body);
+  if (confirm !== 'RESET') throw fail('Type RESET to confirm');
+  const user = await db.user.findUnique({ where: { id: req.userId } });
+  if (!(await bcrypt.compare(password, user.passwordHash))) throw fail('Wrong password');
+
+  const file = `backups/backup-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+  await db.$transaction(async (tx) => {
+    const backup = {};
+    for (const m of ['category', 'supplier', 'medicine', 'batch', 'sale', 'saleItem', 'purchase', 'expense']) backup[m] = await tx[m].findMany();
+    await mkdir('backups', { recursive: true });
+    await writeFile(file, JSON.stringify(backup, null, 2));
+
+    // Order matters: rows that point to other rows go first
+    const tables = ['saleItem', 'sale', 'batch', 'purchase', 'expense'];
+    if (scope === 'all') tables.push('medicine', 'category', 'supplier');
+    for (const m of tables) await tx[m].deleteMany();
+    await tx.$executeRawUnsafe('ALTER SEQUENCE "Sale_receiptNo_seq" RESTART WITH 1');
+  }, { timeout: 60000 });
+  res.json({ ok: true, file });
 });
 
 app.use((err, req, res, next) => {

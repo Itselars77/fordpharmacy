@@ -1,22 +1,20 @@
-// Shared page for Categories, Suppliers and Expenses
 import { useState } from 'react';
-import { api, Form, Table, day, tzs } from '../lib.jsx';
-export default function Records({ path, fields, rows, reload }) {
-  const [edit, setEdit] = useState(null);
-  const show = (row, [name, , type]) => type === 'date' ? day(row[name]) : name === 'amount' ? tzs(row[name]) : row[name];
+import { Table, Form, api } from '../lib.jsx';
+
+export default function Records({ path, rows, fields, reload }) {
+  const [open, setOpen] = useState(false);
   return (
-    <div className="split">
-      <Table head={[...fields.map((f) => f[1]), '']} rows={rows.map((r) => ({
+    <div>
+      <Table head={[...fields.map(([, l]) => l), 'Actions']} rows={rows.map((r) => ({
         id: r.id, search: Object.values(r).join(' '),
-        cells: [...fields.map((f) => show(r, f)), <button onClick={() => setEdit({ ...r, spentOn: r.spentOn?.slice(0, 10) })}>Edit</button>],
+        cells: [...fields.map(([k]) => r[k] ?? '-'), <button className="btn-sm btn-bad" onClick={async () => { if (confirm('Delete this record?')) { try { await api(`/${path}/${r.id}`, null, 'DELETE'); reload(); } catch (e) { alert(e.message); } } }}>Delete</button>]
       }))} />
-      <div>
-        <h2>{edit ? 'Edit' : 'Add new'}</h2>
-        <Form key={edit?.id || 'new'} fields={fields} values={edit || {}} button="Save" onSave={async (d) => {
-          await api(`/${path}${edit ? `/${edit.id}` : ''}`, d, edit ? 'PUT' : 'POST');
-          setEdit(null); await reload();
-        }} />
-        {edit && <button onClick={() => setEdit(null)}>Cancel</button>}
+      <div style={{ marginTop: 14 }}>
+        {!open ? <button className="primary" style={{ width: 'auto' }} onClick={() => setOpen(true)}>+ Add record</button>
+        : <div className="card" style={{ maxWidth: 460 }}>
+            <div className="row" style={{ marginBottom: 10 }}><h2>Add new</h2><button className="btn-sm" onClick={() => setOpen(false)}>Cancel</button></div>
+            <Form button="Save record" fields={fields} onSave={async (d) => { await api(`/${path}`, d); setOpen(false); reload(); }} />
+          </div>}
       </div>
     </div>
   );

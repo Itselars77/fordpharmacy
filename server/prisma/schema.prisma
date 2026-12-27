@@ -9,6 +9,9 @@ model User {
   id           String    @id @default(uuid())
   username     String    @unique
   passwordHash String
+  fullName     String    @default("")
+  phone        String    @default("")
+  photo        String    @default("")
   sessions     Session[]
   sales        Sale[]
 }
@@ -47,6 +50,7 @@ model Sale {
   total          Decimal    @db.Decimal(14, 2)
   method         String
   idempotencyKey String     @unique
+  customer       String     @default("")
   createdAt      DateTime   @default(now())
   items          SaleItem[]
 }

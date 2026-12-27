@@ -1,3 +1,14 @@
 node_modules/
 .env
 dist/
+
+node_modules/
+.env
+backups/
+*.zip
+*.backup
+client/src/server.js
+client/src/purchases.js
+server/src/main.jsx
+server/src/lib.jsx
+server/src/pages/

@@ -1,25 +1,67 @@
-import { useState } from 'react';
-import { api, Form, Table, tzs } from '../lib.jsx';
+import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { Table, Form, api, tzs } from '../lib.jsx';
+
 export default function Medicines({ meds, categories, reload }) {
-  const [edit, setEdit] = useState(null);
-  const fields = [['name', 'Name and strength'], ['categoryId', 'Category', 'select', [['', 'None'], ...categories.map((c) => [c.id, c.name])]],
-    ['unitName', 'Smallest unit sold'], ['sellingPrice', 'Selling price per unit', 'number'], ['minimumStock', 'Low stock level', 'number'],
-    ['isActive', 'Status', 'select', [['true', 'Active'], ['false', 'Inactive']]]];
+  const [open, setOpen] = useState(false);
+  const fields = [
+    ['name', 'Medicine name'],
+    ['unitName', 'Unit (e.g. tablet, bottle)'],
+    ['categoryId', 'Category', 'select', categories.map((c) => [c.id, c.name])],
+    ['sellingPrice', 'Selling price (TZS)', 'number'],
+    ['minimumStock', 'Reorder minimum stock', 'number']
+  ];
+
+  const [editing, setEditing] = useState(null);
+  const [printList, setPrintList] = useState(null);
+  const active = meds.filter((m) => m.isActive);
+  const low = active.filter((m) => m.stock <= m.minimumStock);
+
+  useEffect(() => {
+    if (!printList) return;
+    document.body.classList.add('printing-list');
+    const done = () => setPrintList(null);
+    window.addEventListener('afterprint', done);
+    window.print();
+    return () => { window.removeEventListener('afterprint', done); document.body.classList.remove('printing-list'); };
+  }, [printList]);
+
   return (
-    <div className="split">
-      <Table head={['Medicine', 'Category', 'Unit', 'Price', 'Stock', 'Status', '']} rows={meds.map((m) => ({
+    <div>
+      <div className="print-actions">
+        <button className="btn-sm" disabled={!active.length} onClick={() => setPrintList(active)}>Print / Save PDF (all active)</button>
+        <button className="btn-sm" disabled={!low.length} onClick={() => setPrintList(low)}>Print / Save PDF (low stock: {low.length})</button>
+      </div>
+      <Table head={['Name', 'Category', 'Price', 'Stock', 'Status', 'Action']} rows={meds.map((m) => ({
         id: m.id, search: `${m.name} ${m.category?.name || ''}`,
-        cells: [m.name, m.category?.name || '-', m.unitName, tzs(m.sellingPrice), m.stock,
-          <span className={m.isActive ? 'tag' : 'tag off'}>{m.isActive ? 'Active' : 'Inactive'}</span>,
-          <button onClick={() => setEdit({ ...m, categoryId: m.categoryId || '', isActive: String(m.isActive) })}>Edit</button>],
+        cells: [
+          <strong>{m.name}</strong>, m.category?.name || '-', tzs(m.sellingPrice),
+          <span className={m.stock <= m.minimumStock ? 'bad' : ''}>{m.stock} units</span>,
+          <span className={`tag ${m.isActive ? '' : 'tag-bad'}`}>{m.isActive ? 'Active' : 'Disabled'}</span>,
+          <div className="print-actions"><button className="btn-sm" onClick={() => { setEditing(m); setOpen(false); }}>Edit</button><button className="btn-sm" onClick={async () => { try { await api(`/medicines/${m.id}`, { isActive: !m.isActive }, 'PUT'); reload(); } catch (e) { alert(e.message); } }}>{m.isActive ? 'Disable' : 'Enable'}</button></div>
+        ]
       }))} />
-      <div>
-        <h2>{edit ? 'Edit medicine' : 'Add medicine'}</h2>
-        <Form key={edit?.id || 'new'} fields={fields} values={edit || { isActive: 'true' }} button="Save" onSave={async (d) => {
-          await api(`/medicines${edit ? `/${edit.id}` : ''}`, d, edit ? 'PUT' : 'POST');
-          setEdit(null); await reload();
-        }} />
-        {edit && <button onClick={() => setEdit(null)}>Cancel</button>}
+      {editing && (
+        <div className="card" style={{ maxWidth: 480, marginTop: 14 }} ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>
+          <div className="row" style={{ marginBottom: 10 }}><h2>Edit {editing.name}</h2><button className="btn-sm" onClick={() => setEditing(null)}>Cancel</button></div>
+          <Form key={editing.id} button="Save changes" fields={fields} values={editing} onSave={async (d) => { await api(`/medicines/${editing.id}`, d, 'PUT'); setEditing(null); reload(); }} />
+        </div>
+      )}
+      {printList && createPortal(
+        <div className="buy-list">
+          <h2>FORD PHARMACY: Medicines to buy</h2>
+          <p>Date: {new Date().toLocaleDateString('en-GB')}</p>
+          <table>
+            <thead><tr><th>#</th><th>Medicine</th><th>Category</th><th>Unit</th><th>In stock</th><th>Qty to buy</th></tr></thead>
+            <tbody>{printList.map((m, i) => <tr key={m.id}><td>{i + 1}</td><td>{m.name}</td><td>{m.category?.name || '-'}</td><td>{m.unitName}</td><td>{m.stock}</td><td></td></tr>)}</tbody>
+          </table>
+        </div>, document.body)}
+      <div style={{ marginTop: 14 }}>
+        {!open ? <button className="primary" style={{ width: 'auto' }} onClick={() => setOpen(true)}>+ Add medicine</button>
+        : <div className="card" style={{ maxWidth: 480 }}>
+            <div className="row" style={{ marginBottom: 10 }}><h2>Add medicine</h2><button className="btn-sm" onClick={() => setOpen(false)}>Cancel</button></div>
+            <Form button="Add medicine" fields={fields} onSave={async (d) => { await api('/medicines', d); setOpen(false); reload(); }} />
+          </div>}
       </div>
     </div>
   );

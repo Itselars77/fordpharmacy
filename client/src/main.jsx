@@ -1,91 +1,597 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, Form, Table, day, tzs } from './lib.jsx';
 import Records from './pages/Records.jsx';
 import Medicines from './pages/Medicines.jsx';
 import Pos from './pages/Pos.jsx';
 import Purchases from './pages/Purchases.jsx';
+import Inventory from './pages/Inventory.jsx';
+import Expenses from './pages/Expenses.jsx';
 import Reports from './pages/Reports.jsx';
+import Reset from './pages/Reset.jsx';
+import PhotoUpload from './components/PhotoUpload.jsx';
+import ThemeToggle from './components/ThemeToggle.jsx';
+import ProfileMenu from './components/ProfileMenu.jsx';
 import './style.css';
 
-const pages = ['Dashboard', 'Medicines', 'Categories', 'Suppliers', 'Purchases', 'Point of Sale', 'Sales History', 'Inventory & Stock', 'Expenses', 'Reports', 'Notifications', 'Settings'];
-const sources = ['/medicines', '/categories', '/suppliers', '/expenses', '/batches', '/sales', '/purchases'];
+// 'Notifications' removed from pages list
+const pages = [
+  'Dashboard',
+  'Medicines',
+  'Categories',
+  'Purchases',
+  'Point of Sale',
+  'Sales History',
+  'Inventory & Stock',
+  'Expenses',
+  'Reports',
+  'Settings'
+];
+const sources = ['/medicines', '/categories', '/expenses', '/batches', '/sales', '/purchases', '/me'];
+const dateFilterPages = ['Sales History', 'Purchases', 'Point of Sale', 'Expenses', 'Reports'];
+
+function DateNavigator({ date, onChange }) {
+  const inputRef = useRef(null);
+  const d = new Date(date + 'T12:00:00');
+  const todayStr = day(Date.now());
+  const formatted = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const label = date === todayStr ? `Today · ${formatted}` : formatted;
+
+  function shift(delta) {
+    const next = new Date(d);
+    next.setDate(next.getDate() + delta);
+    onChange(day(next));
+  }
+
+  return (
+    <div className="date-nav">
+      <button className="date-nav-btn" onClick={() => shift(-1)} title="Previous day">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M15 18l-6-6 6-6" /></svg>
+      </button>
+      <div className="date-nav-main" onClick={() => inputRef.current?.showPicker?.()}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0a6847" strokeWidth="2.5">
+          <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+          <line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" />
+          <line x1="3" y1="10" x2="21" y2="10" />
+        </svg>
+        <span>{label}</span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M6 9l6 6 6-6" /></svg>
+        <input ref={inputRef} type="date" className="date-nav-input" value={date} onChange={(e) => e.target.value && onChange(e.target.value)} />
+      </div>
+      <button className="date-nav-btn" onClick={() => shift(1)} title="Next day">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M9 18l6-6-6-6" /></svg>
+      </button>
+    </div>
+  );
+}
+
+/* YouTube-Style Notification Bell Component */
+function NotificationBell({ alerts = [], onNavigate }) {
+  const [open, setOpen] = useState(false);
+  const [filter, setFilter] = useState('all');
+  const [readIds, setReadIds] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('ford_read_alerts') || '[]');
+    } catch {
+      return [];
+    }
+  });
+
+  const bellRef = useRef(null);
+
+  // Close when clicking outside
+  useEffect(() => {
+    function handleClickOutside(e) {
+      if (bellRef.current && !bellRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const unreadAlerts = alerts.filter(([id]) => !readIds.includes(id));
+
+  const filtered = alerts.filter(([id, tag]) => {
+    const tagText = String(tag.props?.children || '').toLowerCase();
+    if (filter === 'expired') return tagText.includes('expired');
+    if (filter === 'low') return tagText.includes('low') || tagText.includes('expiring');
+    return true;
+  });
+
+  const markAllAsRead = () => {
+    const allIds = alerts.map(([id]) => id);
+    setReadIds(allIds);
+    localStorage.setItem('ford_read_alerts', JSON.stringify(allIds));
+  };
+
+  const handleClickItem = (id, targetPage) => {
+    if (!readIds.includes(id)) {
+      const updated = [...readIds, id];
+      setReadIds(updated);
+      localStorage.setItem('ford_read_alerts', JSON.stringify(updated));
+    }
+    setOpen(false);
+    if (onNavigate && targetPage) onNavigate(targetPage);
+  };
+
+  return (
+    <div className="yt-notif-container" ref={bellRef}>
+      <button
+        className={`yt-bell-btn ${open ? 'active' : ''}`}
+        onClick={() => setOpen(!open)}
+        title="Notifications"
+        aria-label="Notifications"
+      >
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+          <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+        </svg>
+        {unreadAlerts.length > 0 && (
+          <span className="yt-bell-badge">
+            {unreadAlerts.length > 99 ? '99+' : unreadAlerts.length}
+          </span>
+        )}
+      </button>
+
+      {open && (
+        <div className="yt-notif-dropdown">
+          <div className="yt-notif-header">
+            <div className="yt-notif-title-row">
+              <h3>Notifications</h3>
+              {unreadAlerts.length > 0 && (
+                <span className="yt-notif-unread-pill">{unreadAlerts.length} new</span>
+              )}
+            </div>
+            {unreadAlerts.length > 0 && (
+              <button className="yt-notif-clear-btn" onClick={markAllAsRead}>
+                Mark all as read
+              </button>
+            )}
+          </div>
+
+          <div className="yt-notif-tabs">
+            <button className={`yt-tab ${filter === 'all' ? 'active' : ''}`} onClick={() => setFilter('all')}>
+              All ({alerts.length})
+            </button>
+            <button className={`yt-tab ${filter === 'expired' ? 'active' : ''}`} onClick={() => setFilter('expired')}>
+              Expired
+            </button>
+            <button className={`yt-tab ${filter === 'low' ? 'active' : ''}`} onClick={() => setFilter('low')}>
+              Low / Expiring
+            </button>
+          </div>
+
+          <div className="yt-notif-list">
+            {filtered.length === 0 ? (
+              <div className="yt-notif-empty">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="1.5">
+                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </svg>
+                <p>No notifications right now</p>
+                <small>Your inventory and stocks are in good standing.</small>
+              </div>
+            ) : (
+              filtered.map(([id, tag, text]) => {
+                const isUnread = !readIds.includes(id);
+                const isExpired = String(tag.props?.children || '').toLowerCase().includes('expired');
+                const targetPage = isExpired || id.endsWith('-e') ? 'Inventory & Stock' : 'Medicines';
+
+                return (
+                  <div
+                    key={id}
+                    className={`yt-notif-item ${isUnread ? 'unread' : ''}`}
+                    onClick={() => handleClickItem(id, targetPage)}
+                  >
+                    <div className="yt-notif-item-icon">
+                      {isExpired ? (
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#dc2626" strokeWidth="2.5">
+                          <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                          <line x1="9" y1="9" x2="15" y2="15" /><line x1="15" y1="9" x2="9" y2="15" />
+                        </svg>
+                      ) : (
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#b45309" strokeWidth="2.5">
+                          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                          <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
+                        </svg>
+                      )}
+                    </div>
+                    <div className="yt-notif-item-body">
+                      <div className="yt-notif-item-tag">{tag}</div>
+                      <p className="yt-notif-item-text">{text}</p>
+                      <span className="yt-notif-action-link">Open in {targetPage} →</span>
+                    </div>
+                    {isUnread && <span className="yt-notif-blue-dot" />}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LoginPage({ onLogin, error }) {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPass, setShowPass] = useState(false);
+  const [remember, setRemember] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  async function submit(e) {
+    e.preventDefault();
+    setLoading(true);
+    await onLogin({ username, password, remember });
+    setLoading(false);
+  }
+
+  return (
+    <div className="login-wrap">
+      <div className="login-body">
+        <div>
+          <img className="login-logo" src="/logo.png" alt="Ford Pharmacy. Your health, our priority" />
+          <p className="hero-p">Streamline your pharmacy operations, manage inventory, prescriptions, sales, and reports — all in one secure and easy-to-use platform.</p>
+          <div className="feature-grid">
+            <div className="feat-card">
+              <div className="feat-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z" /></svg></div>
+              <strong>Inventory Management</strong>
+              <p>Track medicines, batches, expiry dates and stock in real-time.</p>
+            </div>
+            <div className="feat-card">
+              <div className="feat-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 12h6m-3-3v6m-7 4h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg></div>
+              <strong>Prescription Mgmt</strong>
+              <p>Dispense medications digitally and improve patient safety.</p>
+            </div>
+            <div className="feat-card">
+              <div className="feat-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" /></svg></div>
+              <strong>Sales & Billing</strong>
+              <p>Fast billing, receipt generation with complete accuracy.</p>
+            </div>
+            <div className="feat-card">
+              <div className="feat-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2m8-10a4 4 0 100-8 4 4 0 000 8zm11 10v-2a4 4 0 00-3-3.87m-4-12a4 4 0 010 7.75" /></svg></div>
+              <strong>Customer Records</strong>
+              <p>Maintain patient and customer transaction histories.</p>
+            </div>
+            <div className="feat-card">
+              <div className="feat-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 20V10m-6 10V4M6 20v-6" /></svg></div>
+              <strong>Reports & Analytics</strong>
+              <p>Gain insights on revenue, gross profit, and cost of goods.</p>
+            </div>
+            <div className="feat-card">
+              <div className="feat-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg></div>
+              <strong>Secure & Reliable</strong>
+              <p>Role-authenticated sessions with local database safety.</p>
+            </div>
+          </div>
+          <div className="support-bar">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 18v-6a9 9 0 0118 0v6M21 19a2 2 0 01-2 2h-1a2 2 0 01-2-2v-3a2 2 0 012-2h3zM3 19a2 2 0 002 2h1a2 2 0 002-2v-3a2 2 0 00-2-2H3z" /></svg>
+              <div><strong>Need Help?</strong><div style={{ fontSize: 11, opacity: 0.85 }}>Our support team is here to help you.</div></div>
+            </div>
+            <div style={{ textAlign: 'right' }}>
+              <div><a href="mailto:support@fordpharmacy.com">support@fordpharmacy.com</a></div>
+              <div style={{ opacity: 0.9, fontWeight: 600 }}>+255 22 211 0000</div>
+            </div>
+          </div>
+        </div>
+
+        <div className="auth-card">
+          <img className="auth-logo-img" src="/logo.png" alt="" />
+          <h2>Pharmacy Management System</h2>
+          <p className="sub">Manage your pharmacy with ease and efficiency</p>
+          <form onSubmit={submit}>
+            <div className="field-box">
+              <label>Email or Username</label>
+              <div className="input-icon-wrap">
+                <svg className="icon-left" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" /><path d="M22 6l-10 7L2 6" /></svg>
+                <input required placeholder="your@email.com or username" value={username} onChange={(e) => setUsername(e.target.value)} />
+              </div>
+            </div>
+            <div className="field-box">
+              <label>Password</label>
+              <div className="input-icon-wrap">
+                <svg className="icon-left" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0110 0v4" /></svg>
+                <input required type={showPass ? 'text' : 'password'} placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} />
+                <button type="button" className="eye-btn" onClick={() => setShowPass(!showPass)}>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
+                </button>
+              </div>
+            </div>
+            <div className="auth-meta">
+              <label><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember me for 7 days</label>
+              <a href="#" onClick={(e) => { e.preventDefault(); alert('Set OWNER_PASSWORD in the server .env file, then run: node prisma/seed.js'); }}>Forgot password?</a>
+            </div>
+            <button className="btn-submit" type="submit" disabled={loading}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M10 17l5-5-5-5M15 12H3" /></svg>
+              {loading ? 'Authenticating...' : 'Sign In'}
+            </button>
+            {error && <p className="bad" style={{ marginTop: 8, fontSize: 12 }}>{error}</p>}
+          </form>
+          <div className="trust-box">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0a6847" strokeWidth="2.5" style={{ flexShrink: 0, marginTop: 1 }}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>
+            <div>
+              <strong>Secure. Reliable. Always Available.</strong>
+              <p>Your data is safe with us. We ensure the highest standards of security and reliability.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="login-foot-bar">© 2025 FORDPHARMACY Management System — All rights reserved.</div>
+    </div>
+  );
+}
 
 function App() {
   const [data, setData] = useState(null);
   const [page, setPage] = useState('Dashboard');
   const [error, setError] = useState('');
+  const [selectedDate, setSelectedDate] = useState(day(Date.now()));
+  const [time, setTime] = useState(new Date().toLocaleTimeString('en-GB', { timeZone: 'Africa/Dar_es_Salaam' }));
+  const lastDayRef = useRef(day(Date.now()));
+
+  useEffect(() => {
+    const t = setInterval(() => {
+      const nowEAT = new Date();
+      setTime(nowEAT.toLocaleTimeString('en-GB', { timeZone: 'Africa/Dar_es_Salaam' }));
+      const currentDay = day(nowEAT);
+      if (currentDay !== lastDayRef.current) {
+        lastDayRef.current = currentDay;
+        setSelectedDate(currentDay);
+        reload();
+      }
+    }, 1000);
+    return () => clearInterval(t);
+  }, []);
+
   async function reload() {
     try {
-      const [meds, categories, suppliers, expenses, batches, sales, purchases] = await Promise.all(sources.map((s) => api(s)));
-      setData({ meds, categories, suppliers, expenses, batches, sales, purchases }); setError('');
-    } catch (e) { if (e.status === 401) setData(null); else setError(e.message); }
+      const [meds, categories, expenses, batches, sales, purchases, me] = await Promise.all(
+        sources.map((s) => api(s))
+      );
+      setData({ meds, categories, expenses, batches, sales, purchases, me });
+      setError('');
+    } catch (e) {
+      if (e.status === 401) setData(null);
+      else setError(e.message);
+    }
   }
-  useEffect(() => { reload(); }, []);
 
-  if (!data) return (
-    <div className="login">
-      <h1>FORDPHARMACY</h1>
-      <Form button="Sign in" fields={[['username', 'Username'], ['password', 'Password', 'password']]} onSave={async (d) => { await api('/login', d); await reload(); }} />
-      <p>{error}</p>
-    </div>
-  );
+  useEffect(() => {
+    reload();
+  }, []);
 
-  const { meds, categories, suppliers, expenses, batches, sales, purchases } = data;
+  if (!data) {
+    return (
+      <LoginPage
+        error={error}
+        onLogin={async (d) => {
+          try {
+            setError('');
+            await api('/login', d);
+            await reload();
+          } catch (err) {
+            setError(err.message);
+          }
+        }}
+      />
+    );
+  }
+
+  const { meds, categories, expenses, batches, sales, purchases, me } = data;
   const today = day(Date.now());
   const todays = sales.filter((s) => day(s.createdAt) === today);
-  const profit = todays.flatMap((s) => s.items).reduce((n, i) => n + (i.unitPrice - i.unitCost) * i.quantity, 0);
+  const profit = todays.flatMap((s) => s.items || []).reduce((n, i) => n + (i.unitPrice - i.unitCost) * i.quantity, 0);
+
+  const filteredSales = sales.filter((s) => day(s.createdAt) === selectedDate);
+  const filterTotal = filteredSales.reduce((n, s) => n + Number(s.total || 0), 0);
+  const filterCash = filteredSales.filter((s) => s.method === 'CASH').reduce((n, s) => n + Number(s.total || 0), 0);
+  const filterMobile = filteredSales.filter((s) => s.method === 'MOBILE_MONEY').reduce((n, s) => n + Number(s.total || 0), 0);
+  const filterCard = filteredSales.filter((s) => s.method === 'CARD').reduce((n, s) => n + Number(s.total || 0), 0);
+
   const alerts = meds.filter((m) => m.isActive).flatMap((m) => [
-    m.expired > 0 && [`${m.name}-x`, 'High', `${m.name}: ${m.expired} expired units`],
-    m.expiring > 0 && [`${m.name}-e`, 'High', `${m.name}: ${m.expiring} units expire within 90 days`],
-    m.stock <= m.minimumStock && [`${m.name}-l`, 'Medium', `${m.name}: low stock (${m.stock} left)`],
+    m.expired > 0 && [`${m.id}-x`, <span className="tag tag-bad">Expired</span>, `${m.name}: ${m.expired} expired units in stock`],
+    m.expiring > 0 && [`${m.id}-e`, <span className="tag tag-warn">Expiring</span>, `${m.name}: ${m.expiring} units expire within 90 days`],
+    m.stock <= m.minimumStock && [`${m.id}-l`, <span className="tag tag-warn">Low Stock</span>, `${m.name}: ${m.stock} units left (reorder at ${m.minimumStock})`],
   ].filter(Boolean));
-  const alertTable = <Table head={['Priority', 'Alert']} rows={alerts.map(([id, level, text]) => ({ id, search: text, cells: [level, text] }))} />;
-  const saleTable = (list) => <Table head={['Receipt', 'Date', 'Items', 'Payment', 'Total']} rows={list.map((s) => {
-    const items = s.items.map((i) => `${i.batch.medicine.name} x${i.quantity}`).join(', ');
-    return { id: s.id, search: `${s.receiptNo} ${items}`, cells: [s.receiptNo, new Date(s.createdAt).toLocaleString(), items, s.method.replace('_', ' '), tzs(s.total)] };
-  })} />;
+
+  const alertTable = (
+    <Table
+      head={['Priority', 'Stock Alert Message']}
+      rows={alerts.map(([id, tag, text]) => ({ id, search: text, cells: [tag, text] }))}
+    />
+  );
+
+  const saleTable = (list, foot = null) => (
+    <Table
+      head={['Receipt No.', 'Date & Time', 'Items Dispensed', 'Payment Method', 'Total Amount']}
+      rows={list.map((s) => {
+        const items = s.items?.map((i) => `${i.batch?.medicine?.name || 'Item'} x${i.quantity}`).join(', ') || '-';
+        return {
+          id: s.id,
+          search: `${s.receiptNo} ${s.customer} ${items} ${s.method}`,
+          cells: [
+            <><strong>#{s.receiptNo}</strong>{s.customer && <div>{s.customer}</div>}</>,
+            new Date(s.createdAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }),
+            items,
+            <span className="tag">{s.method.replace('_', ' ')}</span>,
+            <strong>{tzs(s.total)}</strong>,
+          ],
+        };
+      })}
+      foot={foot}
+    />
+  );
+
   const records = (path, rows, fields) => <Records key={path} path={path} rows={rows} fields={fields} reload={reload} />;
 
   const views = {
-    'Dashboard': <>
-      <div className="stats">{[["Today's sales", tzs(todays.reduce((n, s) => n + Number(s.total), 0))], ['Estimated gross profit', tzs(profit)],
-        ['Active medicines', meds.filter((m) => m.isActive).length], ['Units in stock', meds.reduce((n, m) => n + m.stock, 0)], ['Alerts', alerts.length]]
-        .map(([label, value]) => <div className="card" key={label}>{label}<p className="big">{value}</p></div>)}</div>
-      <h2>Alerts</h2>{alertTable}
-      <h2>Recent sales</h2>{saleTable(sales.slice(0, 5))}
-    </>,
-    'Medicines': <Medicines meds={meds} categories={categories} reload={reload} />,
-    'Categories': records('categories', categories, [['name', 'Category name']]),
-    'Suppliers': records('suppliers', suppliers, [['name', 'Supplier name'], ['phone', 'Phone'], ['address', 'Address']]),
-    'Purchases': <Purchases purchases={purchases} suppliers={suppliers} meds={meds} reload={reload} />,
-    'Point of Sale': <Pos meds={meds} reload={reload} />,
-    'Sales History': saleTable(sales),
-    'Inventory & Stock': <div className="split">
-      <Table head={['Medicine', 'Batch', 'Expiry', 'Left', 'Unit cost']} rows={batches.map((b) => ({ id: b.id, search: `${b.medicine.name} ${b.batchNumber}`,
-        cells: [b.medicine.name, b.batchNumber, <span className={day(b.expiryDate) < today ? 'bad' : ''}>{day(b.expiryDate)}</span>, b.quantityRemaining, tzs(b.unitCost)] }))} />
-      <div><h2>Add opening stock</h2>
-        <Form button="Add stock" onSave={async (d) => { await api('/stock', d); await reload(); }} fields={[['medicineId', 'Medicine', 'select', meds.map((m) => [m.id, m.name])],
-          ['batchNumber', 'Batch number'], ['expiryDate', 'Expiry date', 'date'], ['quantity', 'Quantity in units', 'number'], ['unitCost', 'Cost per unit', 'number']]} />
+    Dashboard: (
+      <>
+        <div className="stats">
+          {[
+            ["Today's Sales", tzs(todays.reduce((n, s) => n + Number(s.total || 0), 0))],
+            ['Est. Gross Profit', tzs(profit)],
+            ['Active Medicines', meds.filter((m) => m.isActive).length],
+            ['Units in Stock', meds.reduce((n, m) => n + m.stock, 0)],
+            ['Active Alerts', alerts.length],
+          ].map(([l, v]) => (
+            <div className="stat-card" key={l}>
+              <div className="stat-label">{l}</div>
+              <div className="stat-val">{v}</div>
+            </div>
+          ))}
+        </div>
+        <div className="section-head">
+          <span>Stock &amp; Expiry Alerts</span>
+          {alerts.length > 0 && <span className="tag tag-warn">{alerts.length} pending</span>}
+        </div>
+        {alertTable}
+        <div className="section-head">
+          <span>Today's Recent Sales</span>
+          {todays.length > 0 && <span className="tag">{todays.length} transactions</span>}
+        </div>
+        {saleTable(todays.slice(0, 8))}
+      </>
+    ),
+    Medicines: <Medicines meds={meds} categories={categories} reload={reload} />,
+    Categories: records('categories', categories, [['name', 'Category name']]),
+    Purchases: <Purchases purchases={purchases} selectedDate={selectedDate} />,
+    'Point of Sale': <Pos meds={meds} sales={sales} reload={reload} selectedDate={selectedDate} />,
+    'Sales History': (
+      <div>
+        <div className="stats">
+          {[
+            [selectedDate === today ? "TODAY'S TOTAL SALES" : 'TOTAL SALES', tzs(filterTotal)],
+            [selectedDate === today ? "TODAY'S TRANSACTIONS" : 'TRANSACTIONS', `${filteredSales.length} receipts`],
+            ['CASH TENDERED', tzs(filterCash)],
+            ['MOBILE / CARD', tzs(filterMobile + filterCard)],
+          ].map(([l, v]) => (
+            <div className="stat-card" key={l}>
+              <div className="stat-label">{l}</div>
+              <div className="stat-val">{v}</div>
+            </div>
+          ))}
+        </div>
+
+        {saleTable(
+          filteredSales,
+          <tr className="table-total-row">
+            <td colSpan="4">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span className="tag" style={{ background: 'var(--green)', color: '#fff' }}>DAY SETTLEMENT</span>
+                <span>Filtered Sales for <strong>{selectedDate}</strong> ({filteredSales.length} transactions)</span>
+              </div>
+            </td>
+            <td><span className="total-badge">{tzs(filterTotal)}</span></td>
+          </tr>
+        )}
+
+        <div className="sales-total-card">
+          <div>
+            <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 700, color: 'var(--muted)' }}>
+              End of Day Settlement • {new Date(selectedDate + 'T00:00:00').toLocaleDateString('en-GB', { dateStyle: 'full' })}
+            </div>
+            <div style={{ fontSize: 13, marginTop: 4, color: 'var(--ink)' }}>
+              Cash: <strong>{tzs(filterCash)}</strong> &nbsp;•&nbsp; Mobile Money: <strong>{tzs(filterMobile)}</strong> &nbsp;•&nbsp; Card: <strong>{tzs(filterCard)}</strong>
+            </div>
+          </div>
+          <div style={{ textAlign: 'right' }}>
+            <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, display: 'block' }}>TOTAL FOR DAY</span>
+            <span className="sales-total-pill">{tzs(filterTotal)}</span>
+          </div>
+        </div>
       </div>
-    </div>,
-    'Expenses': records('expenses', expenses, [['description', 'Description'], ['amount', 'Amount', 'number'], ['spentOn', 'Date', 'date']]),
-    'Reports': <Reports {...data} />,
-    'Notifications': alertTable,
-    'Settings': <div className="login"><h2>Change password</h2>
-      <Form button="Change password" fields={[['current', 'Current password', 'password'], ['next', 'New password (8+ characters)', 'password']]} onSave={(d) => api('/password', d, 'PUT')} />
-    </div>,
+    ),
+    'Inventory & Stock': <Inventory batches={batches} meds={meds} reload={reload} />,
+    Expenses: <Expenses expenses={expenses} reload={reload} selectedDate={selectedDate} />,
+    Reports: <Reports {...data} selectedDate={selectedDate} />,
+    Settings: (
+      <>
+      <div className="card" style={{ maxWidth: 420 }}>
+        <h2>Edit Profile</h2>
+        <PhotoUpload photo={me.photo} reload={reload} />
+        <Form
+          button="Save profile"
+          values={me}
+          fields={[['fullName', 'Full name'], ['phone', 'Phone']]}
+          onSave={async (d) => { await api('/me', d, 'PUT'); await reload(); }}
+        />
+      </div>
+      <div className="card" style={{ maxWidth: 420 }}>
+        <h2>Change Password</h2>
+        <Form
+          button="Update Password"
+          fields={[['current', 'Current password', 'password'], ['next', 'New password (8+ characters)', 'password']]}
+          onSave={(d) => api('/password', d, 'PUT')}
+        />
+      </div>
+      <Reset reload={reload} />
+      </>
+    ),
   };
 
   return (
     <div className="shell">
       <aside>
-        <strong>FORDPHARMACY</strong>
-        <nav>{pages.map((p) => <button key={p} aria-current={page === p} onClick={() => setPage(p)}>{p}</button>)}</nav>
-        <button onClick={async () => { await api('/logout', {}); setData(null); }}>Sign out</button>
+        <div className="logo-box">
+          <img className="side-logo" src="/logo.png" alt="Ford Pharmacy" />
+        </div>
+        <nav>
+          {pages.map((p) => (
+            <button key={p} aria-current={page === p} onClick={() => setPage(p)}>
+              <span>{p}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="aside-foot">
+          <button
+            className="btn-sm btn-bad"
+            style={{ width: '100%' }}
+            onClick={async () => {
+              await api('/logout', {});
+              setData(null);
+            }}
+          >
+            Sign out
+          </button>
+        </div>
       </aside>
-      <main><h1>{page}</h1>{error && <p className="bad">{error}</p>}{views[page]}</main>
+
+      <main>
+        <div className="topbar">
+          <h1>{page}</h1>
+          <div className="topbar-actions">
+            {dateFilterPages.includes(page) && <DateNavigator date={selectedDate} onChange={setSelectedDate} />}
+            <div className="clock-tag">
+              <span className="clock-live-dot" />
+              <span>Dar es Salaam: <strong>{time}</strong></span>
+            </div>
+            <button className="btn-sm btn-sync" onClick={reload} title="Sync database">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" /></svg>
+              <span>Sync</span>
+            </button>
+
+            <ThemeToggle />
+
+            {/* YouTube-Style Notification Bell */}
+            <NotificationBell alerts={alerts} onNavigate={(target) => setPage(target)} />
+            <ProfileMenu
+              name={me.fullName || me.username}
+              photo={me.photo}
+              onSettings={() => setPage('Settings')}
+              onLogout={async () => { await api('/logout', {}); setData(null); }}
+            />
+          </div>
+        </div>
+
+        {error && <p className="bad" style={{ marginBottom: 12 }}>{error}</p>}
+        {views[page]}
+      </main>
     </div>
   );
 }
+
 createRoot(document.getElementById('root')).render(<App />);
