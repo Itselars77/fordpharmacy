@@ -12,7 +12,11 @@ const fail = (message, status = 400) => Object.assign(new Error(message), { stat
 
 export default function purchases(app, db) {
   app.get('/api/purchases', async (req, res) => {
-    res.json(await db.purchase.findMany({ orderBy: { createdAt: 'desc' } }));
+    const list = await db.purchase.findMany({ orderBy: { createdAt: 'desc' } });
+    // Look up each line's category from its medicine
+    const meds = await db.medicine.findMany({ include: { category: true } });
+    const category = new Map(meds.map((m) => [m.id, m.category?.name]));
+    res.json(list.map((p) => ({ ...p, lines: p.lines.map((l) => ({ ...l, category: category.get(l.medicineId) || '-' })) })));
   });
 
   // Adding stock saves the batch and its purchase record together
@@ -25,6 +29,9 @@ export default function purchases(app, db) {
     try {
       res.json(await db.$transaction(async (tx) => {
         const med = await tx.medicine.findUniqueOrThrow({ where: { id: line.medicineId } });
+        const same = (t) => t.trim().replace(/\s+/g, ' ').toLowerCase();
+        const existing = await tx.batch.findMany({ where: { medicineId: med.id } });
+        if (existing.some((b) => same(b.batchNumber) === same(line.batchNumber))) throw fail('This batch is already recorded for this medicine', 409);
         const name = supplierName || 'Not specified';
         const supplier = (await tx.supplier.findFirst({ where: { name } }))
           || (await tx.supplier.create({ data: { name, phone: '', address: '' } }));

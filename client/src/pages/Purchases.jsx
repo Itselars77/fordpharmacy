@@ -1,12 +1,12 @@
 import { Table, tzs, day } from '../lib.jsx';
 
 export const purchaseRows = (list) => list.flatMap((p) => (p.lines || []).map((l, i) => ({
-  id: `${p.id}-${i}`, search: `${p.invoiceNumber} ${p.supplierName} ${l.name} ${l.batchNumber}`,
-  cells: [<strong>{p.invoiceNumber}</strong>, day(p.createdAt), l.name, l.quantity, tzs(l.unitCost),
+  id: `${p.id}-${i}`, search: `${p.invoiceNumber} ${p.supplierName} ${l.name} ${l.category} ${l.batchNumber}`,
+  cells: [<strong>{p.invoiceNumber}</strong>, day(p.createdAt), l.name, l.category || '-', l.quantity, tzs(l.unitCost),
     <strong>{tzs(l.quantity * l.unitCost)}</strong>, l.batchNumber,
     p.supplierName === 'Not specified' ? '-' : p.supplierName],
 })));
-export const purchaseHead = ['Reference', 'Date', 'Medicine', 'Quantity', 'Unit Cost', 'Total Cost', 'Batch No.', 'Supplier'];
+export const purchaseHead = ['Reference', 'Date', 'Medicine', 'Category', 'Quantity', 'Unit Cost', 'Total Cost', 'Batch No.', 'Supplier'];
 
 export default function Purchases({ purchases = [], selectedDate }) {
   const activeDate = selectedDate || day(Date.now());
