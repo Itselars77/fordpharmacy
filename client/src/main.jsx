@@ -406,16 +406,18 @@ function App() {
 
   const saleTable = (list, foot = null) => (
     <Table
-      head={['Receipt No.', 'Date & Time', 'Items Dispensed', 'Payment Method', 'Total Amount']}
+      head={['Receipt No.', 'Date & Time', 'Items Dispensed', 'Category', 'Payment Method', 'Total Amount']}
       rows={list.map((s) => {
         const items = s.items?.map((i) => `${i.batch?.medicine?.name || 'Item'} x${i.quantity}`).join(', ') || '-';
+        const cats = s.items?.map((i) => i.batch?.medicine?.category?.name || '-').join(', ') || '-';
         return {
           id: s.id,
-          search: `${s.receiptNo} ${s.customer} ${items} ${s.method}`,
+          search: `${s.receiptNo} ${s.customer} ${items} ${cats} ${s.method}`,
           cells: [
             <><strong>#{s.receiptNo}</strong>{s.customer && <div>{s.customer}</div>}</>,
             new Date(s.createdAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }),
             items,
+            cats,
             <span className="tag">{s.method.replace('_', ' ')}</span>,
             <strong>{tzs(s.total)}</strong>,
           ],
@@ -479,7 +481,7 @@ function App() {
         {saleTable(
           filteredSales,
           <tr className="table-total-row">
-            <td colSpan="4">
+            <td colSpan="5">
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span className="tag" style={{ background: 'var(--green)', color: '#fff' }}>DAY SETTLEMENT</span>
                 <span>Filtered Sales for <strong>{selectedDate}</strong> ({filteredSales.length} transactions)</span>

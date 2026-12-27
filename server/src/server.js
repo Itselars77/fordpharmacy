@@ -138,8 +138,8 @@ for (const [path, [model, schema, orderBy]] of Object.entries(resources)) {
   app.put(`/api/${path}/:id`, async (req, res) => res.json(await db[model].update({ where: { id: req.params.id }, data: schema.parse(req.body) })));
   app.delete(`/api/${path}/:id`, async (req, res) => res.json(await db[model].delete({ where: { id: req.params.id } })));
 }
-app.get('/api/batches', async (req, res) => res.json(await db.batch.findMany({ include: { medicine: true }, orderBy: { expiryDate: 'asc' } })));
-app.get('/api/sales', async (req, res) => res.json(await db.sale.findMany({ orderBy: { createdAt: 'desc' }, include: { items: { include: { batch: { include: { medicine: true } } } } } })));
+app.get('/api/batches', async (req, res) => res.json(await db.batch.findMany({ include: { medicine: { include: { category: true } } }, orderBy: { expiryDate: 'asc' } })));
+app.get('/api/sales', async (req, res) => res.json(await db.sale.findMany({ orderBy: { createdAt: 'desc' }, include: { items: { include: { batch: { include: { medicine: { include: { category: true } } } } } } } })));
 const profile = { username: true, fullName: true, phone: true, photo: true };
 app.get('/api/me', async (req, res) => res.json(await db.user.findUnique({ where: { id: req.userId }, select: profile })));
 app.put('/api/me', async (req, res) => {
