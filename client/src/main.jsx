@@ -10,6 +10,7 @@ import Purchases from './pages/Purchases.jsx';
 import Inventory from './pages/Inventory.jsx';
 import Expenses from './pages/Expenses.jsx';
 import Reports from './pages/Reports.jsx';
+import Backup from './pages/Backup.jsx';
 import Reset from './pages/Reset.jsx';
 import PhotoUpload from './components/PhotoUpload.jsx';
 import ThemeToggle from './components/ThemeToggle.jsx';
@@ -223,7 +224,7 @@ function LoginPage({ onLogin, error }) {
       <div className="login-body">
         <div>
           <img className="login-logo" src="/logo.png" alt="Ford Pharmacy. Your health, our priority" />
-          <p className="hero-p">Streamline your pharmacy operations, manage inventory, prescriptions, sales, and reports — all in one secure and easy-to-use platform.</p>
+          <p className="hero-p">Streamline your pharmacy operations, manage inventory, sales, and reports — all in one secure and easy-to-use platform.</p>
           <div className="feature-grid">
             <div className="feat-card">
               <div className="feat-icon">
@@ -240,8 +241,8 @@ function LoginPage({ onLogin, error }) {
                   <path d="M9 12h6m-3-3v6m-7 4h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                 </svg>
               </div>
-              <strong>Prescription Mgmt</strong>
-              <p>Dispense medications digitally and improve patient safety.</p>
+              <strong>Expiry Alerts</strong>
+              <p>See expired and soon-to-expire stock early.</p>
             </div>
             <div className="feat-card">
               <div className="feat-icon">
@@ -258,8 +259,8 @@ function LoginPage({ onLogin, error }) {
                   <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2m8-10a4 4 0 100-8 4 4 0 000 8zm11 10v-2a4 4 0 00-3-3.87m-4-12a4 4 0 010 7.75" />
                 </svg>
               </div>
-              <strong>Customer Records</strong>
-              <p>Maintain patient and customer transaction histories.</p>
+              <strong>Expense Tracking</strong>
+              <p>Record shop costs and see real profit.</p>
             </div>
             <div className="feat-card">
               <div className="feat-icon">
@@ -338,7 +339,7 @@ function LoginPage({ onLogin, error }) {
                 href="#"
                 onClick={(e) => {
                   e.preventDefault();
-                  alert('Set OWNER_PASSWORD in the server .env file, then run: node prisma/seed.js');
+                  alert('Contact your system administrator to reset your password.');
                 }}
               >
                 Forgot password?
@@ -579,6 +580,7 @@ function App() {
             onSave={(d) => api('/password', d, 'PUT')}
           />
         </div>
+        <Backup reload={reload} />
         <Reset reload={reload} />
       </>
     ),

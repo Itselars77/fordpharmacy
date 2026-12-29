@@ -7,7 +7,8 @@ export function receiptNumbers(sales) {
   const count = {}, numbers = {};
   [...sales].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)).forEach((s) => {
     const d = day(s.createdAt);
-    numbers[s.id] = String((count[d] = (count[d] || 0) + 1)).padStart(3, '0');
+    // e.g. 291226-001 (day month year, then the sale of that day)
+    numbers[s.id] = `${d.slice(8)}${d.slice(5, 7)}${d.slice(2, 4)}-${String((count[d] = (count[d] || 0) + 1)).padStart(3, '0')}`;
   });
   return numbers;
 }

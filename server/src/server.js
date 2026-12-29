@@ -6,6 +6,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { PrismaClient, Prisma } from '@prisma/client';
 import { z } from 'zod';
 import purchases from './purchases.js';
+import backups from './backup.js';
 
 const db = new PrismaClient();
 const app = express();
@@ -127,6 +128,7 @@ app.get('/api/sales/today', async (req, res) => {
 });
 
 purchases(app, db);
+backups(app, db);
 
 const resources = {
   categories: ['category', z.object({ name: text }), { name: 'asc' }],
