@@ -32,6 +32,26 @@ app.post('/api/login', async (req, res) => {
 });
 
 app.post('/api/auth/login', (req, res) => res.redirect(307, '/api/login'));
+// Recovery code: 12 easy-to-read characters, only its hash is stored
+async function newRecoveryCode(userId) {
+  const letters = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const code = Array.from({ length: 12 }, () => letters[crypto.randomInt(letters.length)]).join('');
+  await db.user.update({ where: { id: userId }, data: { recoveryHash: await bcrypt.hash(code, 10) } });
+  return code.match(/.{4}/g).join('-');
+}
+// Must stay above the login check, because the user is signed out here
+app.post('/api/recover', async (req, res) => {
+  if (++tries > 10) throw fail('Too many attempts. Wait 15 minutes.', 429);
+  const { username, code, password } = req.body;
+  if (String(password).length < 8) throw fail('New password needs at least 8 characters');
+  const user = await db.user.findUnique({ where: { username: String(username).trim() } });
+  const typed = String(code).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!user?.recoveryHash || !(await bcrypt.compare(typed, user.recoveryHash))) throw fail('Wrong username or recovery code');
+  await db.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(String(password), 12) } });
+  await db.session.deleteMany({ where: { userId: user.id } });
+  tries = 0;
+  res.json({ code: await newRecoveryCode(user.id) });
+});
 app.use('/api', async (req, res, next) => {
   const s = req.cookies.sid && (await db.session.findUnique({ where: { tokenHash: hash(req.cookies.sid) } }));
   if (!s || s.expiresAt < new Date()) throw fail('Please sign in', 401);
@@ -152,6 +172,11 @@ app.put('/api/me/photo', async (req, res) => {
   // Small JPEG prepared by the browser, or empty to remove it
   const { photo } = z.object({ photo: z.string().max(95000).regex(/^(data:image\/jpeg;base64,[A-Za-z0-9+/=]+)?$/) }).parse(req.body);
   res.json(await db.user.update({ where: { id: req.userId }, data: { photo }, select: profile }));
+});
+app.post('/api/recovery-code', async (req, res) => {
+  const user = await db.user.findUnique({ where: { id: req.userId } });
+  if (!(await bcrypt.compare(String(req.body.password), user.passwordHash))) throw fail('Wrong password');
+  res.json({ code: await newRecoveryCode(user.id) });
 });
 app.put('/api/password', async (req, res) => {
   const { current, next } = z.object({ current: z.string(), next: z.string().min(8) }).parse(req.body);

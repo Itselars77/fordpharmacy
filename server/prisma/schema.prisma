@@ -9,6 +9,7 @@ model User {
   id           String    @id @default(uuid())
   username     String    @unique
   passwordHash String
+  recoveryHash String    @default("")
   fullName     String    @default("")
   phone        String    @default("")
   photo        String    @default("")

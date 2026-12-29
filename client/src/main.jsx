@@ -10,6 +10,7 @@ import Purchases from './pages/Purchases.jsx';
 import Inventory from './pages/Inventory.jsx';
 import Expenses from './pages/Expenses.jsx';
 import Reports from './pages/Reports.jsx';
+import { RecoveryCard, ForgotPassword } from './components/Recovery.jsx';
 import Backup from './pages/Backup.jsx';
 import Reset from './pages/Reset.jsx';
 import PhotoUpload from './components/PhotoUpload.jsx';
@@ -206,6 +207,7 @@ function NotificationBell({ alerts = [], onNavigate }) {
 }
 
 function LoginPage({ onLogin, error }) {
+  const [forgot, setForgot] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
@@ -304,6 +306,7 @@ function LoginPage({ onLogin, error }) {
           <img className="auth-logo-img" src="/logo.png" alt="" />
           <h2>Pharmacy Management System</h2>
           <p className="sub">Manage your pharmacy with ease and efficiency</p>
+          {forgot ? <ForgotPassword onBack={() => setForgot(false)} /> : (
           <form onSubmit={submit}>
             <div className="field-box">
               <label>Email or Username</label>
@@ -339,7 +342,7 @@ function LoginPage({ onLogin, error }) {
                 href="#"
                 onClick={(e) => {
                   e.preventDefault();
-                  alert('Contact your system administrator to reset your password.');
+                  setForgot(true);
                 }}
               >
                 Forgot password?
@@ -357,6 +360,7 @@ function LoginPage({ onLogin, error }) {
               </p>
             )}
           </form>
+          )}
           <div className="trust-box">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0a6847" strokeWidth="2.5" style={{ flexShrink: 0, marginTop: 1 }}>
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
@@ -580,6 +584,7 @@ function App() {
             onSave={(d) => api('/password', d, 'PUT')}
           />
         </div>
+        <RecoveryCard />
         <Backup reload={reload} />
         <Reset reload={reload} />
       </>
