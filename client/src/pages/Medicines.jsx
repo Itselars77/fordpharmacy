@@ -22,8 +22,10 @@ export default function Medicines({ meds, categories, reload }) {
     document.body.classList.add('printing-list');
     const done = () => setPrintList(null);
     window.addEventListener('afterprint', done);
+    const title = document.title;
+    document.title = 'Fordpharmacy-Medicines';
     window.print();
-    return () => { window.removeEventListener('afterprint', done); document.body.classList.remove('printing-list'); };
+    return () => { document.title = title; window.removeEventListener('afterprint', done); document.body.classList.remove('printing-list'); };
   }, [printList]);
 
   return (

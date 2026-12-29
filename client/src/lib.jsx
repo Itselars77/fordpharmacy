@@ -2,6 +2,15 @@ import { useState } from 'react';
 export const tzs = (n) => `TZS ${Math.round(Number(n) || 0).toLocaleString('en-US')}`;
 export const day = (d) => d ? new Date(d).toLocaleDateString('en-CA', { timeZone: 'Africa/Dar_es_Salaam' }) : '-';
 export const medLabel = (m) => `${m.name}-${m.category?.name || 'No category'}`;
+// Receipt numbers restart at 001 every day (Tanzania time)
+export function receiptNumbers(sales) {
+  const count = {}, numbers = {};
+  [...sales].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)).forEach((s) => {
+    const d = day(s.createdAt);
+    numbers[s.id] = String((count[d] = (count[d] || 0) + 1)).padStart(3, '0');
+  });
+  return numbers;
+}
 export async function api(path, body, method = body ? 'POST' : 'GET') {
   const r = await fetch(`/api${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   const data = await r.json().catch(() => ({}));

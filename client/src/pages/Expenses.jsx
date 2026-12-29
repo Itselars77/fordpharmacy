@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import ReportSheet from '../components/ReportSheet.jsx';
 import { Table, Form, api, tzs, day } from '../lib.jsx';
 
 export default function Expenses({ expenses = [], reload, selectedDate }) {
   const [open, setOpen] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const today = day(Date.now());
   const activeDate = selectedDate || today;
   const thisMonth = activeDate.slice(0, 7);
@@ -30,6 +32,9 @@ export default function Expenses({ expenses = [], reload, selectedDate }) {
           <div className="stat-card" key={l}><div className="stat-label">{l}</div><div className="stat-val">{v}</div></div>
         ))}
       </div>
+
+      <div className="print-actions"><button className="primary" style={{ width: 'auto' }} disabled={!dayExpenses.length} onClick={() => setPrinting(true)}>Print / Save PDF</button></div>
+      {printing && <ReportSheet title="Expenses Report" period={activeDate} onDone={() => setPrinting(false)} summary={[['Records', dayExpenses.length], ['Day total', tzs(dayTotal)], ['This month', tzs(totalMonth)]]} head={['Date', 'Description', 'Amount']} rows={dayExpenses.map((e) => [day(e.spentOn), e.description, tzs(e.amount)])} />}
 
       <Table
         head={['Date', 'Description', 'Amount (TZS)', 'Actions']}

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { Table, api, tzs, day, medLabel } from '../lib.jsx';
+import PrintSheet from '../components/PrintSheet.jsx';
+import { Table, api, tzs, day, medLabel, receiptNumbers } from '../lib.jsx';
 
 export default function Pos({ meds = [], sales = [], reload, selectedDate }) {
   const [open, setOpen] = useState(false);
@@ -13,6 +14,8 @@ export default function Pos({ meds = [], sales = [], reload, selectedDate }) {
   const [err, setErr] = useState('');
 
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [printing, setPrinting] = useState(false);
   const saleKey = useRef(null);
   const panelRef = useRef(null);
   // Same sale retried = same key; a changed sale gets a new one
@@ -56,7 +59,8 @@ export default function Pos({ meds = [], sales = [], reload, selectedDate }) {
         items: cart.map((i) => ({ medicineId: String(i.id), quantity: Math.max(1, Math.round(Number(i.qty))) }))
       };
       const res = await api('/sales', payload);
-      setReceipt({ ...res, items: [...cart], total, method, customer, tendered: tendered ? Number(tendered) : total, change, date: new Date().toLocaleString() });
+      const number = receiptNumbers(await api('/sales'))[res.id];
+      setReceipt({ ...res, receiptNo: number || res.receiptNo, items: [...cart], total, method, customer, tendered: tendered ? Number(tendered) : total, change, date: new Date().toLocaleString() });
       setCart([]); setTendered(''); setCustomer(''); reload();
     } catch (e) { setErr(e.message); }
     finally { setBusy(false); }
@@ -103,8 +107,16 @@ export default function Pos({ meds = [], sales = [], reload, selectedDate }) {
                 </select>
               </label>
               <label style={{ width: 75, margin: 0 }}>Qty<input type="number" min="1" value={qtyInput} onChange={(e) => setQtyInput(Math.max(1, +e.target.value))} /></label>
-              <button className="btn-sm" style={{ padding: '8px 12px' }} onClick={() => { const m = activeMeds.find((x) => String(x.id) === String(selectedMedId)); if (m) add(m, qtyInput); }}>Add</button>
+              <button className="btn-sm" style={{ padding: '8px 12px' }} onClick={() => { const m = activeMeds.find((x) => String(x.id) === String(selectedMedId)); if (m) add(m, qtyInput); else setNotice('Please choose a medicine first.'); }}>Add</button>
             </div>
+            {notice && (
+              <div className="alert-back" onClick={() => setNotice('')}>
+                <div className="alert-box" role="alertdialog" aria-label="Notice" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && setNotice('')}>
+                  <h2>Choose a medicine</h2><p>{notice}</p>
+                  <button className="primary" autoFocus onClick={() => setNotice('')}>OK</button>
+                </div>
+              </div>
+            )}
             {err && <p className="bad" style={{ marginBottom: 8 }}>{err}</p>}
             <div className="scroll" style={{ borderTop: '1px solid var(--line)', paddingTop: 8 }}>
               {!cart.length ? <p style={{ color: '#777', padding: '10px 0' }}>No medicines added to this sale yet.</p> : (
@@ -152,7 +164,20 @@ export default function Pos({ meds = [], sales = [], reload, selectedDate }) {
             </button>
             {receipt && (
               <div className="receipt" style={{ marginTop: 14 }}>
-                <div className="row"><strong>FORD PHARMACY</strong><button className="btn-sm no-print" onClick={() => window.print()}>Print</button></div>
+                {printing && (
+                  <PrintSheet name={`Fordpharmacy-Receipt-${receipt.receiptNo}`} page={`size: 80mm ${80 + receipt.items.length * 10}mm; margin: 0`} onDone={() => setPrinting(false)}>
+                    <div className="slip">
+                      <strong>FORD PHARMACY</strong><br />0796091407<hr />
+                      Receipt #{receipt.receiptNo || 'PAID'}<br />{receipt.date}<br />{receipt.method.replace('_', ' ')}
+                      {receipt.customer && <><br />Customer: {receipt.customer}</>}<hr />
+                      {receipt.items.map((i) => <div key={i.id} className="row"><span>{i.name} x{i.qty}</span><span>{tzs(i.price * i.qty)}</span></div>)}
+                      <hr /><div className="row"><strong>TOTAL</strong><strong>{tzs(receipt.total)}</strong></div>
+                      {receipt.method === 'CASH' && <><div className="row"><span>Paid</span><span>{tzs(receipt.tendered)}</span></div><div className="row"><span>Change</span><span>{tzs(receipt.change)}</span></div></>}
+                      <hr />Thank you!
+                    </div>
+                  </PrintSheet>
+                )}
+                <div className="row"><strong>FORD PHARMACY</strong><button className="btn-sm no-print" onClick={() => setPrinting(true)}>Print</button></div>
                 <p>Receipt: #{receipt.receiptNo || 'PAID'}<br />Date: {receipt.date}<br />Payment: {receipt.method.replace('_', ' ')}{receipt.customer && <><br />Customer: {receipt.customer}</>}</p><hr style={{ margin: '6px 0' }} />
                 {receipt.items.map((i) => <div key={i.id} className="row"><span>{i.name} × {i.qty}</span><span>{tzs(i.price * i.qty)}</span></div>)}
                 <hr style={{ margin: '6px 0' }} />

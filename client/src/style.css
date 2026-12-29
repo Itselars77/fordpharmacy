@@ -2058,3 +2058,9 @@ td .print-actions { margin: 0; flex-wrap: nowrap; }
   .buy-list table { width: 100%; border-collapse: collapse; margin-top: 10px; }
   .buy-list th, .buy-list td { border: 1px solid #000; padding: 6px; color: #000; background: #fff; }
 }
+
+/* ===== Sidebar icons ===== */
+aside nav button { gap: 12px; font-size: 14px; padding: 11px 14px; }
+.nav-icon { width: 20px; height: 20px; flex-shrink: 0; }
+aside nav button[aria-current="true"],
+:root[data-theme="dark"] aside nav button[aria-current="true"] { background: #fff; color: #0b2b22; box-shadow: none; font-weight: 600; }
