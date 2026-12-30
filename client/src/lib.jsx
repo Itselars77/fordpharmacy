@@ -12,6 +12,16 @@ export function receiptNumbers(sales) {
   });
   return numbers;
 }
+// Soonest expiry for one medicine: 0 days means it expires today
+export function soonestExpiry(batches, medicineId) {
+  const now = Date.parse(day(Date.now()));
+  const list = batches.filter((b) => b.medicineId === medicineId && b.quantityRemaining > 0)
+    .map((b) => ({ days: (Date.parse(day(b.expiryDate)) - now) / 864e5, units: b.quantityRemaining })).filter((b) => b.days >= 0);
+  if (!list.length) return null;
+  const days = Math.min(...list.map((b) => b.days));
+  const units = list.filter((b) => b.days === days).reduce((n, b) => n + b.units, 0);
+  return { days, units, today: days === 0, text: days === 0 ? `${units} units expire today` : `${units} units expire in ${days} ${days === 1 ? 'day' : 'days'}` };
+}
 export async function api(path, body, method = body ? 'POST' : 'GET') {
   const r = await fetch(`/api${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   const data = await r.json().catch(() => ({}));

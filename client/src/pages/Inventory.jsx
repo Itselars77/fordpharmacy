@@ -26,13 +26,14 @@ export default function Inventory({ batches, meds, reload }) {
       <Table head={['Medicine', 'Category', 'Batch No.', 'Expiry Date', 'Remaining', 'Unit Cost', 'Status']} rows={batches.map((b) => {
         const isExp = day(b.expiryDate) < today;
         const isOut = b.quantityRemaining <= 0;
+        const isToday = day(b.expiryDate) === today;
         return {
           id: b.id, search: `${b.medicine?.name || ''} ${b.medicine?.category?.name || ''} ${b.batchNumber}`,
           cells: [
             <strong>{b.medicine?.name || '-'}</strong>, b.medicine?.category?.name || '-', b.batchNumber,
             <span className={isExp ? 'bad' : ''}>{day(b.expiryDate)}</span>,
             `${b.quantityRemaining} units`, tzs(b.unitCost),
-            <span className={`tag ${isOut ? 'tag-warn' : isExp ? 'tag-bad' : ''}`}>{isOut ? 'Sold out' : isExp ? 'Expired' : 'In Stock'}</span>
+            <span className={`tag ${isOut ? 'tag-warn' : isExp || isToday ? 'tag-bad' : ''}`}>{isOut ? 'Sold out' : isExp ? 'Expired' : isToday ? 'Expires today' : 'In Stock'}</span>
           ]
         };
       })} />

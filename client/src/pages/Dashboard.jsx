@@ -1,4 +1,4 @@
-import { day, tzs, medLabel } from '../lib.jsx';
+import { day, tzs, medLabel, soonestExpiry } from '../lib.jsx';
 
 const sum = (list, f) => list.reduce((n, x) => n + Number(f(x) || 0), 0);
 const profitOf = (list) => sum(list.flatMap((s) => s.items || []), (i) => (i.unitPrice - i.unitCost) * i.quantity);
@@ -22,7 +22,7 @@ export default function Dashboard({ sales, meds, batches, saleTable }) {
 
   const alerts = meds.flatMap((m) => [
     m.expired > 0 && [m, <span className="tag tag-bad">{m.expired} expired</span>],
-    m.isActive && m.expiring > 0 && [m, <span className="tag tag-warn">{m.expiring} expiring soon</span>],
+    m.expiring > 0 && ((e) => e && [m, <span className={`tag ${e.today ? 'tag-bad' : 'tag-warn'}`}>{e.text}</span>])(soonestExpiry(batches, m.id)),
     m.isActive && m.stock <= m.minimumStock && [m, <span className="tag tag-warn">Low: {m.stock} left</span>],
   ].filter(Boolean));
 

@@ -205,7 +205,7 @@ app.post('/api/reset', async (req, res) => {
   const user = await db.user.findUnique({ where: { id: req.userId } });
   if (!(await bcrypt.compare(password, user.passwordHash))) throw fail('Wrong password');
 
-  const file = `backups/backup-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+  const file = 'backups/undo.json';
   await db.$transaction(async (tx) => {
     const backup = {};
     for (const m of ['category', 'supplier', 'medicine', 'batch', 'sale', 'saleItem', 'purchase', 'expense']) backup[m] = await tx[m].findMany();

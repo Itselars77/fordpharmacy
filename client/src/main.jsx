@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import { api, Form, Table, day, tzs, medLabel, receiptNumbers } from './lib.jsx';
+import { api, Form, Table, day, tzs, medLabel, receiptNumbers, soonestExpiry } from './lib.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import ReportSheet from './components/ReportSheet.jsx';
 import Records from './pages/Records.jsx';
@@ -93,7 +93,7 @@ function NotificationBell({ alerts = [], onNavigate }) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const unreadAlerts = alerts.filter(([id]) => id.endsWith('-x') || !readIds.includes(id));
+  const unreadAlerts = alerts.filter(([id]) => id.endsWith('-x') || id.endsWith('-t-e') || !readIds.includes(id));
 
   const filtered = alerts.filter(([id, tag]) => {
     const tagText = String(tag.props?.children || '').toLowerCase();
@@ -451,7 +451,7 @@ function App() {
     .flatMap((m) =>
       [
         m.expired > 0 && [`${m.id}-x`, <span className="tag tag-bad">Expired</span>, `${medLabel(m)}: ${m.expired} expired units in stock`],
-        m.isActive && m.expiring > 0 && [`${m.id}-e`, <span className="tag tag-warn">Expiring</span>, `${medLabel(m)}: ${m.expiring} units expire within 90 days`],
+        m.expiring > 0 && ((e) => e && [`${m.id}${e.today ? '-t' : ''}-e`, <span className={`tag ${e.today ? 'tag-bad' : 'tag-warn'}`}>{e.today ? 'Expiring today' : 'Expiring'}</span>, `${medLabel(m)}: ${e.text}`])(soonestExpiry(batches, m.id)),
         m.isActive && m.stock <= m.minimumStock && [`${m.id}-l`, <span className="tag tag-warn">Low Stock</span>, `${medLabel(m)}: ${m.stock} units left (reorder at ${m.minimumStock})`],
       ].filter(Boolean),
     );
