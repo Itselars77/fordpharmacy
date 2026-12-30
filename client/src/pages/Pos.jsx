@@ -37,14 +37,14 @@ export default function Pos({ meds = [], sales = [], reload, selectedDate }) {
     if (!m) return;
     const price = Number(m.sellingPrice || 0);
     const ex = cart.find((i) => String(i.id) === String(m.id));
-    const newQty = ex ? ex.qty + q : q;
+    const newQty = ex ? Number(ex.qty) + q : q;
     if (newQty > m.stock) { setErr(`Only ${m.stock} units available for ${m.name}`); return; }
     setErr(''); setReceipt(null);
     if (ex) setCart(cart.map((i) => (String(i.id) === String(m.id) ? { ...i, qty: newQty } : i)));
     else setCart([...cart, { id: String(m.id), name: medLabel(m), price, qty: Number(q), stock: m.stock }]);
   }
 
-  function setQty(id, q) { setCart(cart.map((i) => (String(i.id) === String(id) ? { ...i, qty: Math.min(i.stock, Math.max(1, Number(q))) } : i))); }
+  function setQty(id, q) { setCart(cart.map((i) => (String(i.id) === String(id) ? { ...i, qty: q === '' ? '' : Math.min(i.stock, Math.max(1, Math.floor(Number(q)) || 1)) } : i))); }
   function remove(id) { setCart(cart.filter((i) => String(i.id) !== String(id))); }
 
   async function checkout() {
@@ -106,8 +106,8 @@ export default function Pos({ meds = [], sales = [], reload, selectedDate }) {
                   {activeMeds.map((m) => <option key={m.id} value={m.id}>{medLabel(m)} ({tzs(m.sellingPrice || 0)}) - {m.stock} left</option>)}
                 </select>
               </label>
-              <label style={{ width: 75, margin: 0 }}>Qty<input type="number" min="1" value={qtyInput} onChange={(e) => setQtyInput(Math.max(1, +e.target.value))} /></label>
-              <button className="btn-sm" style={{ padding: '8px 12px' }} onClick={() => { const m = activeMeds.find((x) => String(x.id) === String(selectedMedId)); if (m) add(m, qtyInput); else setNotice('Please choose a medicine first.'); }}>Add</button>
+              <label style={{ width: 75, margin: 0 }}>Qty<input type="number" min="1" value={qtyInput} onFocus={(e) => e.target.select()} onChange={(e) => setQtyInput(e.target.value)} onBlur={() => { if (!(Number(qtyInput) >= 1)) setQtyInput(1); }} /></label>
+              <button className="btn-sm" style={{ padding: '8px 12px' }} onClick={() => { const m = activeMeds.find((x) => String(x.id) === String(selectedMedId)); if (m) add(m, Math.max(1, Math.floor(Number(qtyInput)) || 1)); else setNotice('Please choose a medicine first.'); }}>Add</button>
             </div>
             {notice && (
               <div className="alert-back" onClick={() => setNotice('')}>
@@ -127,7 +127,7 @@ export default function Pos({ meds = [], sales = [], reload, selectedDate }) {
                       <tr key={i.id}>
                         <td><strong>{i.name}</strong></td>
                         <td>{tzs(i.price)}</td>
-                        <td><input type="number" min="1" max={i.stock} value={i.qty} onChange={(e) => setQty(i.id, +e.target.value)} style={{ width: 55, padding: '4px' }} /></td>
+                        <td><input type="number" min="1" max={i.stock} value={i.qty} onFocus={(e) => e.target.select()} onChange={(e) => setQty(i.id, e.target.value)} onBlur={() => { if (i.qty === '') setQty(i.id, 1); }} style={{ width: 55, padding: '4px' }} /></td>
                         <td><strong>{tzs(i.price * i.qty)}</strong></td>
                         <td><button className="btn-sm btn-bad" onClick={() => remove(i.id)}>×</button></td>
                       </tr>
