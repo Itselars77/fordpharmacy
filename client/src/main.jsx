@@ -382,6 +382,7 @@ function App() {
   const [page, setPage] = useState('Dashboard');
   const [menu, setMenu] = useState(false);
   const [printSales, setPrintSales] = useState(false);
+  const [voiding, setVoiding] = useState(null);
   const [error, setError] = useState('');
   const [selectedDate, setSelectedDate] = useState(day(Date.now()));
   const [time, setTime] = useState(new Date().toLocaleTimeString('en-GB', { timeZone: 'Africa/Dar_es_Salaam' }));
@@ -403,7 +404,9 @@ function App() {
 
   async function reload() {
     try {
-      const [meds, categories, expenses, batches, sales, purchases, me] = await Promise.all(sources.map((s) => api(s)));
+      let [meds, categories, expenses, batches, sales, purchases, me] = await Promise.all(sources.map((s) => api(s)));
+      // A void sale counts as zero everywhere; its original details are kept for history
+      sales = sales.map((s) => (s.voidedAt ? { ...s, original: { items: s.items, total: s.total }, items: [], total: 0, method: 'VOID' } : s));
       setData({ meds, categories, expenses, batches, sales, purchases, me });
       setError('');
     } catch (e) {
@@ -459,10 +462,11 @@ function App() {
 
   const saleTable = (list, foot = null) => (
     <Table
-      head={['Receipt No.', 'Date & Time', 'Items Dispensed', 'Category', 'Payment Method', 'Total Amount']}
+      head={['Receipt No.', 'Date & Time', 'Items Dispensed', 'Category', 'Payment Method', 'Total Amount', 'Action']}
       rows={list.map((s) => {
-        const items = s.items?.map((i) => `${i.batch?.medicine?.name || 'Item'} x${i.quantity}`).join(', ') || '-';
-        const cats = s.items?.map((i) => i.batch?.medicine?.category?.name || '-').join(', ') || '-';
+        const lines = s.original?.items || s.items;
+        const items = lines?.map((i) => `${i.batch?.medicine?.name || 'Item'} x${i.quantity}`).join(', ') || '-';
+        const cats = lines?.map((i) => i.batch?.medicine?.category?.name || '-').join(', ') || '-';
         return {
           id: s.id,
           search: `${numbers[s.id]} ${s.customer} ${items} ${cats} ${s.method}`,
@@ -475,7 +479,8 @@ function App() {
             items,
             cats,
             <span className="tag">{s.method.replace('_', ' ')}</span>,
-            <strong>{tzs(s.total)}</strong>,
+            s.voidedAt ? <del>{tzs(s.original.total)}</del> : <strong>{tzs(s.total)}</strong>,
+            s.voidedAt ? <span className="tag tag-bad" title={s.voidReason}>Void: {s.voidReason}</span> : <button className="btn-sm btn-bad" onClick={() => setVoiding({ id: s.id, number: numbers[s.id], reason: '', error: '' })}>Void</button>,
           ],
         };
       })}
@@ -496,7 +501,7 @@ function App() {
         <div className="stats">
           {[
             [selectedDate === today ? "TODAY'S TOTAL SALES" : 'TOTAL SALES', tzs(filterTotal)],
-            [selectedDate === today ? "TODAY'S TRANSACTIONS" : 'TRANSACTIONS', `${filteredSales.length} receipts`],
+            [selectedDate === today ? "TODAY'S TRANSACTIONS" : 'TRANSACTIONS', `${filteredSales.filter((s) => !s.voidedAt).length} receipts`],
             ['CASH TENDERED', tzs(filterCash)],
             ['MOBILE / CARD', tzs(filterMobile + filterCard)],
           ].map(([l, v]) => (
@@ -508,7 +513,7 @@ function App() {
         </div>
 
         <div className="print-actions">
-          <button className="primary" style={{ width: 'auto' }} disabled={!filteredSales.length} onClick={() => setPrintSales(true)}>Print / Save PDF</button>
+          <button className="primary" style={{ width: 'auto' }} disabled={!filteredSales.filter((s) => !s.voidedAt).length} onClick={() => setPrintSales(true)}>Print / Save PDF</button>
         </div>
         {printSales && (
           <ReportSheet title="Sales Report" period={selectedDate} onDone={() => setPrintSales(false)}
@@ -526,13 +531,14 @@ function App() {
                   DAY SETTLEMENT
                 </span>
                 <span>
-                  Filtered Sales for <strong>{selectedDate}</strong> ({filteredSales.length} transactions)
+                  Filtered Sales for <strong>{selectedDate}</strong> ({filteredSales.filter((s) => !s.voidedAt).length} transactions)
                 </span>
               </div>
             </td>
             <td>
               <span className="total-badge">{tzs(filterTotal)}</span>
             </td>
+            <td />
           </tr>,
         )}
 
@@ -662,6 +668,24 @@ function App() {
           </p>
         )}
         {views[page]}
+        {voiding && (
+          <div className="alert-back">
+            <form className="alert-box" onSubmit={async (e) => {
+              e.preventDefault();
+              try { await api(`/sales/${voiding.id}/void`, { reason: voiding.reason }); setVoiding(null); await reload(); }
+              catch (err) { setVoiding({ ...voiding, error: err.message }); }
+            }}>
+              <h2>Void sale #{voiding.number}?</h2>
+              <p>The medicines go back into stock. This cannot be undone.</p>
+              <input required autoFocus maxLength={200} placeholder="Reason, e.g. wrong medicine" value={voiding.reason} onChange={(e) => setVoiding({ ...voiding, reason: e.target.value })} />
+              {voiding.error && <p className="bad">{voiding.error}</p>}
+              <div className="print-actions" style={{ justifyContent: 'center', marginTop: 12 }}>
+                <button type="button" className="btn-sm" onClick={() => setVoiding(null)}>Cancel</button>
+                <button className="btn-sm btn-bad">Void sale</button>
+              </div>
+            </form>
+          </div>
+        )}
         <MobileNav pages={pages} page={page} onGo={setPage} name={me.fullName || me.username} photo={me.photo} onLogout={async () => { await api('/logout', {}); setData(null); }} />
       </main>
     </div>

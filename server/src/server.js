@@ -142,6 +142,18 @@ app.post('/api/sales', async (req, res) => {
   res.json(sale);
 });
 
+// Void a wrong sale: stock goes back to its batches, the sale stays in history
+app.post('/api/sales/:id/void', async (req, res) => {
+  const { reason } = z.object({ reason: text.max(200) }).parse(req.body);
+  await db.$transaction(async (tx) => {
+    const { count } = await tx.sale.updateMany({ where: { id: req.params.id, voidedAt: null }, data: { voidedAt: new Date(), voidReason: reason } });
+    if (!count) throw fail('This sale is already void or does not exist', 409);
+    const items = await tx.saleItem.findMany({ where: { saleId: req.params.id } });
+    for (const i of items) await tx.batch.update({ where: { id: i.batchId }, data: { quantityRemaining: { increment: i.quantity } } });
+  });
+  res.json({ ok: true });
+});
+
 app.get('/api/sales/today', async (req, res) => {
   const from = new Date(`${today()}T00:00:00+03:00`);
   res.json(await db.sale.findMany({ where: { createdAt: { gte: from } }, orderBy: { createdAt: 'desc' } }));
