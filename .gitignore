@@ -12,3 +12,4 @@ client/src/purchases.js
 server/src/main.jsx
 server/src/lib.jsx
 server/src/pages/
+client/dist/

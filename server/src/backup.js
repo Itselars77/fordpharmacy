@@ -70,6 +70,7 @@ export default function backups(app, db) {
     const data = JSON.parse(await readFile(path.join(dir, file), 'utf8'));
     if (!tables.every((t) => Array.isArray(data[t]))) throw fail('This backup file is not complete');
 
+    data.sale = data.sale.map((s) => ({ ...s, userId: req.userId }));
     await save('undo.json');
     await db.$transaction(async (tx) => {
       for (const t of [...tables].reverse()) await tx[t].deleteMany();

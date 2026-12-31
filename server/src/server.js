@@ -5,12 +5,15 @@ import crypto from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { PrismaClient, Prisma } from '@prisma/client';
 import { z } from 'zod';
+import { fileURLToPath } from 'node:url';
 import purchases from './purchases.js';
 import backups from './backup.js';
 
 const db = new PrismaClient();
 const app = express();
 app.use(express.json(), cookieParser());
+// In the shop the backend also serves the built app (client/dist)
+app.use(express.static(fileURLToPath(new URL('../../client/dist', import.meta.url))));
 
 const hash = (t) => crypto.createHash('sha256').update(t).digest('hex');
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Dar_es_Salaam' }).format(new Date());
@@ -226,4 +229,5 @@ app.use((err, req, res, next) => {
   if (!bad && !err.status) console.error(err);
   res.status(bad ? 400 : err.status || 500).json({ error: bad ? 'Check the form fields' : err.status ? err.message : 'Server error' });
 });
-app.listen(4000, () => console.log('API on http://localhost:4000'));
+// HOST=127.0.0.1 (set by the start file) keeps other computers out
+app.listen(4000, process.env.HOST, () => console.log('API on http://localhost:4000'));
