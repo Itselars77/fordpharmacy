@@ -686,6 +686,10 @@ function App() {
               name={me.fullName || me.username}
               photo={me.photo}
               onSettings={() => setPage('Settings')}
+              onLogout={async () => {
+                await api('/logout', {});
+                setData(null);
+              }}
             />
           </div>
         </div>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import ReportSheet from '../components/ReportSheet.jsx';
-import { Table, Form, api, tzs, day, toast } from '../lib.jsx';
+import { Table, Form, Modal, api, tzs, day, toast } from '../lib.jsx';
 
 export default function Expenses({ expenses = [], reload, selectedDate }) {
   const [open, setOpen] = useState(false);
@@ -70,10 +70,9 @@ export default function Expenses({ expenses = [], reload, selectedDate }) {
       />
 
       {open && (
-        <div className="card" style={{ maxWidth: 480, marginTop: 14 }}>
-          <div className="row" style={{ marginBottom: 10 }}><h2>Add New Expense</h2><button className="btn-sm" onClick={() => setOpen(false)}>Cancel</button></div>
-          <Form values={{ spentOn: today }} button="Save Expense" fields={fields} onSave={async (d) => { await api('/expenses', d); setOpen(false); reload(); toast('Expense recorded'); }} />
-        </div>
+        <Modal title="Add New Expense" subtitle="Record a business expense" onClose={() => setOpen(false)}>
+          <Form bare onCancel={() => setOpen(false)} values={{ spentOn: today }} button="Save Expense" fields={fields} onSave={async (d) => { await api('/expenses', d); setOpen(false); reload(); toast('Expense recorded'); }} />
+        </Modal>
       )}
     </div>
   );

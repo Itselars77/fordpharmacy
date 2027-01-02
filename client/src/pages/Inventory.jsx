@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Table, Form, api, tzs, day, medLabel, toast } from '../lib.jsx';
+import { Table, Form, Modal, api, tzs, day, medLabel, toast } from '../lib.jsx';
 
 export default function Inventory({ batches, meds, reload }) {
   const [open, setOpen] = useState(false);
@@ -47,10 +47,9 @@ export default function Inventory({ batches, meds, reload }) {
         };
       })} />
       {open && (
-        <div className="card" style={{ maxWidth: 480, marginTop: 14 }}>
-          <div className="row" style={{ marginBottom: 10 }}><h2>Add Stock</h2><button className="btn-sm" onClick={() => setOpen(false)}>Cancel</button></div>
-          <Form button="Add stock" fields={fields} values={{ purchaseDate: today }} onSave={async (d) => { await api('/stock', d); setOpen(false); reload(); toast('Stock added'); }} />
-        </div>
+        <Modal title="Add Stock" subtitle="Record a new stock batch" onClose={() => setOpen(false)}>
+          <Form bare onCancel={() => setOpen(false)} button="Add stock" fields={fields} values={{ purchaseDate: today }} onSave={async (d) => { await api('/stock', d); setOpen(false); reload(); toast('Stock added'); }} />
+        </Modal>
       )}
     </div>
   );

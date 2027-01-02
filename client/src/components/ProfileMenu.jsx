@@ -5,8 +5,9 @@ const Icon = ({ d }) => (
 );
 const user = 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8';
 const lock = 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4';
+const power = 'M12 2v10M18.4 6.6a9 9 0 1 1-12.8 0';
 
-export default function ProfileMenu({ name, photo, onSettings }) {
+export default function ProfileMenu({ name, photo, onSettings, onLogout }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
 
@@ -32,6 +33,7 @@ export default function ProfileMenu({ name, photo, onSettings }) {
         <div className="profile-menu">
           <button onClick={pick(onSettings)}><Icon d={user} />Edit profile</button>
           <button onClick={pick(onSettings)}><Icon d={lock} />Change password</button>
+          <button className="logout" onClick={pick(onLogout)}><Icon d={power} />Logout</button>
         </div>
       )}
     </div>

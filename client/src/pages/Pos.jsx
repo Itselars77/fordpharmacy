@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import PrintSheet from '../components/PrintSheet.jsx';
-import { Table, api, tzs, day, medLabel, receiptNumbers } from '../lib.jsx';
+import { Table, Modal, api, tzs, day, medLabel, receiptNumbers } from '../lib.jsx';
 
 export default function Pos({ meds = [], sales = [], reload, selectedDate }) {
   const [open, setOpen] = useState(false);
@@ -17,10 +17,8 @@ export default function Pos({ meds = [], sales = [], reload, selectedDate }) {
   const [notice, setNotice] = useState('');
   const [printing, setPrinting] = useState(false);
   const saleKey = useRef(null);
-  const panelRef = useRef(null);
   // Same sale retried = same key; a changed sale gets a new one
   useEffect(() => { saleKey.current = null; }, [cart, method]);
-  useEffect(() => { if (open) panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [open]);
 
   const today = day(Date.now());
   const activeDate = selectedDate || today;
@@ -89,19 +87,19 @@ export default function Pos({ meds = [], sales = [], reload, selectedDate }) {
       }))} />
 
       <div style={{ marginTop: 14 }}>
-        {!open ? (
-          <button className="primary" style={{ width: 'auto' }} onClick={() => setOpen(true)}>
-            + New Sale Checkout {cart.length > 0 && `• ${cartQty} items — ${tzs(total)}`}
-          </button>
-        ) : (
-          <div ref={panelRef} className="card checkout-card">
-            <div className="row" style={{ marginBottom: 14 }}>
-              <div>
-                <h2 style={{ marginBottom: 2 }}>Sale &amp; Dispensing Checkout</h2>
-                <p className="checkout-sub">{cartQty ? `${cartQty} unit${cartQty === 1 ? '' : 's'} in this sale` : 'Add medicines to start a sale'}</p>
-              </div>
-              <button className="btn-sm" onClick={() => { setOpen(false); setReceipt(null); setErr(''); }}>Close</button>
-            </div>
+        <button className="primary" style={{ width: 'auto' }} onClick={() => setOpen(true)}>
+          + New Sale Checkout {cart.length > 0 && `• ${cartQty} items — ${tzs(total)}`}
+        </button>
+      </div>
+
+      {open && (
+        <Modal
+          size="lg"
+          title="Sale & Dispensing Checkout"
+          subtitle={cartQty ? `${cartQty} unit${cartQty === 1 ? '' : 's'} in this sale` : 'Add medicines to start a sale'}
+          onClose={() => { setOpen(false); setReceipt(null); setErr(''); }}
+        >
+          <div className="checkout-card">
 
             {notice && (
               <div className="alert-back" onClick={() => setNotice('')}>
@@ -224,8 +222,8 @@ export default function Pos({ meds = [], sales = [], reload, selectedDate }) {
               </div>
             )}
           </div>
-        )}
-      </div>
+        </Modal>
+      )}
     </div>
   );
 }

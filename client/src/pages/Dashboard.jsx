@@ -67,6 +67,11 @@ export default function Dashboard({ sales, meds, batches, saleTable }) {
     ['CARD', 'Card', icons.card],
   ];
 
+  // Line chart geometry: each point sits at the centre of its column
+  const px = (i) => ((i + 0.5) / week.length) * 100;
+  const py = (v) => 100 - (Math.max(0, v) / max) * 100;
+  const line = (key) => week.map((w, i) => `${px(i)},${py(w[key])}`).join(' ');
+
   return (
     <>
       <div className="stats">
@@ -90,17 +95,31 @@ export default function Dashboard({ sales, meds, batches, saleTable }) {
         <Panel title="Sales and profit, last 7 days" meta={<><span className="dash-legend"><i />Sales<i className="light" />Profit</span></>}>
           <div className="chart-body">
             <div className="chart-axis"><span>{tzs(max)}</span><span>0</span></div>
-            <div className="dash-chart">
-              {week.map((w) => (
-                <div key={w.d} className={`chart-col ${w.d === today ? 'is-today' : ''}`}>
-                  <div className="chart-tip"><strong>{tzs(w.sales)}</strong><span>Profit {tzs(w.profit)}</span></div>
-                  <div className="bars">
-                    <span style={{ height: `${(w.sales / max) * 100}%` }} />
-                    <span className="light" style={{ height: `${(Math.max(0, w.profit) / max) * 100}%` }} />
-                  </div>
-                  <small>{w.label}</small>
+            <div className="line-wrap">
+              <div className="line-chart">
+                <svg className="line-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="lineFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#10b981" stopOpacity=".3" />
+                      <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
+                    </linearGradient>
+                  </defs>
+                  <polygon fill="url(#lineFill)" points={`${px(0)},100 ${line('sales')} ${px(week.length - 1)},100`} />
+                  <polyline className="line sales" points={line('sales')} vectorEffect="non-scaling-stroke" />
+                  <polyline className="line profit" points={line('profit')} vectorEffect="non-scaling-stroke" />
+                </svg>
+                <div className="line-hits">
+                  {week.map((w) => (
+                    <div key={w.d} className={`line-hit ${w.d === today ? 'is-today' : ''}`}>
+                      <i className="line-dot" style={{ bottom: `${100 - py(w.sales)}%` }} />
+                      <div className="chart-tip"><strong>{tzs(w.sales)}</strong><span>Profit {tzs(w.profit)}</span></div>
+                    </div>
+                  ))}
                 </div>
-              ))}
+              </div>
+              <div className="line-x">
+                {week.map((w) => <small key={w.d} className={w.d === today ? 'is-today' : ''}>{w.label}</small>)}
+              </div>
             </div>
           </div>
         </Panel>

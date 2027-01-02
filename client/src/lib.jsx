@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 export const tzs = (n) => `TZS ${Math.round(Number(n) || 0).toLocaleString('en-US')}`;
 export const day = (d) => d ? new Date(d).toLocaleDateString('en-CA', { timeZone: 'Africa/Dar_es_Salaam' }) : '-';
 export const medLabel = (m) => `${m.name}-${m.category?.name || 'No category'}`;
@@ -56,7 +57,8 @@ export function ToastHost() {
     </div>
   );
 }
-export function Form({ fields, values = {}, button = 'Save', onSave }) {
+const OPTIONAL = ['phone', 'address', 'supplierName', 'invoiceNumber'];
+export function Form({ fields, values = {}, button = 'Save', onSave, onCancel, bare }) {
   const [msg, setMsg] = useState({ t: '', ok: true });
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState(false);
@@ -67,20 +69,57 @@ export function Form({ fields, values = {}, button = 'Save', onSave }) {
     finally { setBusy(false); }
   }
   return (
-    <form className="card" onSubmit={submit}>
-      {fields.map(([name, label, type = 'text', options]) => (
-        <label key={name}>{label}
-          {type === 'select' ? <select name={name} defaultValue={values[name] ?? ''} required><option value="" disabled>-- Choose --</option>{options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
-          : <input name={name} type={type === 'password' && show ? 'text' : type} step="any" defaultValue={values[name] ?? ''} required={!['phone', 'address', 'supplierName', 'invoiceNumber'].includes(name)} placeholder={label} />}
-        </label>
-      ))}
+    <form className={bare ? 'form-bare' : 'card'} onSubmit={submit}>
+      <div className={bare ? 'form-grid' : undefined}>
+        {fields.map(([name, label, type = 'text', options]) => {
+          const optional = OPTIONAL.includes(name);
+          return (
+            <label key={name} className={bare ? 'field' : undefined}>
+              {bare ? <span className="field-label">{label}{!optional && <i className="req">*</i>}</span> : label}
+              {type === 'select' ? <select name={name} defaultValue={values[name] ?? ''} required><option value="" disabled>-- Choose --</option>{options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
+              : <input name={name} type={type === 'password' && show ? 'text' : type} step="any" defaultValue={values[name] ?? ''} required={!optional} placeholder={label} />}
+            </label>
+          );
+        })}
+      </div>
       {fields.some(([, , type]) => type === 'password') && (
         <label className="show-pass"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Show password</label>
       )}
-      <button className="primary" disabled={busy}>{busy ? 'Saving...' : button}</button>
+      {bare ? (
+        <div className="form-foot">
+          {onCancel && <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>}
+          <button className="primary" disabled={busy}>{busy ? 'Saving...' : button}</button>
+        </div>
+      ) : (
+        <button className="primary" disabled={busy}>{busy ? 'Saving...' : button}</button>
+      )}
       {msg.t && <p className={msg.ok ? 'tag' : 'bad'} style={{ marginTop: 8 }}>{msg.t}</p>}
     </form>
   );
+}
+export function Modal({ title, subtitle, onClose, size, children }) {
+  useEffect(() => {
+    const key = (e) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', key);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', key); document.body.style.overflow = prev; };
+  }, [onClose]);
+  return createPortal(
+    <div className="modal-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className={`modal ${size === 'lg' ? 'modal-lg' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
+        <div className="modal-head">
+          <div className="modal-heading">
+            <h2>{title}</h2>
+            {subtitle && <p>{subtitle}</p>}
+          </div>
+          <button type="button" className="modal-close" onClick={onClose} aria-label="Close">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
+          </button>
+        </div>
+        <div className="modal-body">{children}</div>
+      </div>
+    </div>, document.body);
 }
 export function Table({ head, rows, foot, empty = 'Nothing to show yet.' }) {
   const [q, setQ] = useState('');

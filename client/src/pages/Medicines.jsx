@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Table, Form, api, tzs, toast } from '../lib.jsx';
+import { Table, Form, Modal, api, tzs, toast } from '../lib.jsx';
 
 export default function Medicines({ meds, categories, reload }) {
   const [open, setOpen] = useState(false);
@@ -51,10 +51,9 @@ export default function Medicines({ meds, categories, reload }) {
         ]
       }))} />
       {editing && (
-        <div className="card" style={{ maxWidth: 480, marginTop: 14 }} ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>
-          <div className="row" style={{ marginBottom: 10 }}><h2>Edit {editing.name}</h2><button className="btn-sm" onClick={() => setEditing(null)}>Cancel</button></div>
-          <Form key={editing.id} button="Save changes" fields={fields} values={editing} onSave={async (d) => { await api(`/medicines/${editing.id}`, d, 'PUT'); setEditing(null); reload(); toast('Changes saved'); }} />
-        </div>
+        <Modal title={`Edit ${editing.name}`} subtitle="Update this medicine's details" onClose={() => setEditing(null)}>
+          <Form key={editing.id} bare onCancel={() => setEditing(null)} button="Save changes" fields={fields} values={editing} onSave={async (d) => { await api(`/medicines/${editing.id}`, d, 'PUT'); setEditing(null); reload(); toast('Changes saved'); }} />
+        </Modal>
       )}
       {printList && createPortal(
         <div className="buy-list">
@@ -66,10 +65,9 @@ export default function Medicines({ meds, categories, reload }) {
           </table>
         </div>, document.body)}
       {open && (
-        <div className="card" style={{ maxWidth: 480, marginTop: 14 }}>
-          <div className="row" style={{ marginBottom: 10 }}><h2>Add medicine</h2><button className="btn-sm" onClick={() => setOpen(false)}>Cancel</button></div>
-          <Form button="Add medicine" fields={fields} onSave={async (d) => { await api('/medicines', d); setOpen(false); reload(); toast('Medicine added'); }} />
-        </div>
+        <Modal title="Add medicine" subtitle="Register a new medicine in your pharmacy" onClose={() => setOpen(false)}>
+          <Form bare onCancel={() => setOpen(false)} button="Add medicine" fields={fields} onSave={async (d) => { await api('/medicines', d); setOpen(false); reload(); toast('Medicine added'); }} />
+        </Modal>
       )}
     </div>
   );
