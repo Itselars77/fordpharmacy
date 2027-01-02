@@ -94,21 +94,15 @@ export default function Pos({ meds = [], sales = [], reload, selectedDate }) {
             + New Sale Checkout {cart.length > 0 && `• ${cartQty} items — ${tzs(total)}`}
           </button>
         ) : (
-          <div ref={panelRef} className="card" style={{ maxWidth: 640 }}>
-            <div className="row" style={{ marginBottom: 10 }}>
-              <h2>Sale & Dispensing Checkout</h2>
+          <div ref={panelRef} className="card checkout-card">
+            <div className="row" style={{ marginBottom: 14 }}>
+              <div>
+                <h2 style={{ marginBottom: 2 }}>Sale &amp; Dispensing Checkout</h2>
+                <p className="checkout-sub">{cartQty ? `${cartQty} unit${cartQty === 1 ? '' : 's'} in this sale` : 'Add medicines to start a sale'}</p>
+              </div>
               <button className="btn-sm" onClick={() => { setOpen(false); setReceipt(null); setErr(''); }}>Close</button>
             </div>
-            <div className="row" style={{ gap: 8, alignItems: 'flex-end', marginBottom: 10 }}>
-              <label style={{ flex: 1, margin: 0 }}>Select Medicine
-                <select value={selectedMedId} onChange={(e) => setSelectedMedId(e.target.value)}>
-                  <option value="">-- Choose medicine --</option>
-                  {activeMeds.map((m) => <option key={m.id} value={m.id}>{medLabel(m)} ({tzs(m.sellingPrice || 0)}) - {m.stock} left</option>)}
-                </select>
-              </label>
-              <label style={{ width: 75, margin: 0 }}>Qty<input type="number" min="1" value={qtyInput} onFocus={(e) => e.target.select()} onChange={(e) => setQtyInput(e.target.value)} onBlur={() => { if (!(Number(qtyInput) >= 1)) setQtyInput(1); }} /></label>
-              <button className="btn-sm" style={{ padding: '8px 12px' }} onClick={() => { const m = activeMeds.find((x) => String(x.id) === String(selectedMedId)); if (m) add(m, Math.max(1, Math.floor(Number(qtyInput)) || 1)); else setNotice('Please choose a medicine first.'); }}>Add</button>
-            </div>
+
             {notice && (
               <div className="alert-back" onClick={() => setNotice('')}>
                 <div className="alert-box" role="alertdialog" aria-label="Notice" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && setNotice('')}>
@@ -118,52 +112,83 @@ export default function Pos({ meds = [], sales = [], reload, selectedDate }) {
               </div>
             )}
             {err && <p className="bad" style={{ marginBottom: 8 }}>{err}</p>}
-            <div className="scroll" style={{ borderTop: '1px solid var(--line)', paddingTop: 8 }}>
-              {!cart.length ? <p style={{ color: '#777', padding: '10px 0' }}>No medicines added to this sale yet.</p> : (
-                <table>
-                  <thead><tr><th>Item</th><th>Price</th><th>Qty</th><th>Subtotal</th><th></th></tr></thead>
-                  <tbody>
-                    {cart.map((i) => (
-                      <tr key={i.id}>
-                        <td><strong>{i.name}</strong></td>
-                        <td>{tzs(i.price)}</td>
-                        <td><input type="number" min="1" max={i.stock} value={i.qty} onFocus={(e) => e.target.select()} onChange={(e) => setQty(i.id, e.target.value)} onBlur={() => { if (i.qty === '') setQty(i.id, 1); }} style={{ width: 55, padding: '4px' }} /></td>
-                        <td><strong>{tzs(i.price * i.qty)}</strong></td>
-                        <td><button className="btn-sm btn-bad" onClick={() => remove(i.id)}>×</button></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr>
-                      <td colSpan="2"><strong>Total ({cartQty} units)</strong></td><td></td>
-                      <td><strong style={{ fontSize: 16, color: 'var(--green)' }}>{tzs(total)}</strong></td><td></td>
-                    </tr>
-                  </tfoot>
-                </table>
-              )}
-            </div>
-            <div className="row" style={{ margin: '14px 0 10px' }}><strong>Total Payable Amount</strong><strong className="big" style={{ color: 'var(--green)' }}>{tzs(total)}</strong></div>
-            <div className="row" style={{ gap: 10 }}>
-              <label style={{ flex: 1 }}>Customer / Patient Name (Optional)<input placeholder="e.g. John Doe" value={customer} onChange={(e) => setCustomer(e.target.value)} /></label>
-              <label style={{ flex: 1 }}>Payment Method
-                <select value={method} onChange={(e) => setMethod(e.target.value)}>
-                  <option value="CASH">Cash</option><option value="MOBILE_MONEY">Mobile Money (M-Pesa / Airtel)</option><option value="CARD">Card</option>
-                </select>
-              </label>
-            </div>
-            {method === 'CASH' && (
-              <div className="calc-box">
-                <div className="row">
-                  <label style={{ flex: 1, margin: 0 }}>Cash Tendered (TZS)<input type="number" placeholder="Amount received" value={tendered} onChange={(e) => setTendered(e.target.value)} /></label>
-                  <div style={{ textAlign: 'right' }}><span>{tendered && Number(tendered) < total ? 'Still owed:' : 'Change to return:'}</span><p className="big" style={{ color: tendered && Number(tendered) < total ? 'var(--bad)' : 'var(--green)' }}>{tzs(tendered && Number(tendered) < total ? total - Number(tendered) : change)}</p></div>
+
+            <div className="checkout-grid">
+              <div className="checkout-main">
+                <div className="add-row">
+                  <label>Select Medicine
+                    <select value={selectedMedId} onChange={(e) => setSelectedMedId(e.target.value)}>
+                      <option value="">-- Choose medicine --</option>
+                      {activeMeds.map((m) => <option key={m.id} value={m.id}>{medLabel(m)} ({tzs(m.sellingPrice || 0)}) - {m.stock} left</option>)}
+                    </select>
+                  </label>
+                  <label className="qty-field">Qty
+                    <input type="number" min="1" value={qtyInput} onFocus={(e) => e.target.select()} onChange={(e) => setQtyInput(e.target.value)} onBlur={() => { if (!(Number(qtyInput) >= 1)) setQtyInput(1); }} />
+                  </label>
+                  <button className="btn-sm add-btn" onClick={() => { const m = activeMeds.find((x) => String(x.id) === String(selectedMedId)); if (m) add(m, Math.max(1, Math.floor(Number(qtyInput)) || 1)); else setNotice('Please choose a medicine first.'); }}>Add item</button>
+                </div>
+
+                <div className="scroll checkout-cart">
+                  {!cart.length ? <p className="dash-empty">No medicines added to this sale yet.</p> : (
+                    <table>
+                      <thead><tr><th>Item</th><th>Price</th><th>Qty</th><th>Subtotal</th><th></th></tr></thead>
+                      <tbody>
+                        {cart.map((i) => (
+                          <tr key={i.id}>
+                            <td><strong>{i.name}</strong></td>
+                            <td>{tzs(i.price)}</td>
+                            <td><input type="number" min="1" max={i.stock} value={i.qty} onFocus={(e) => e.target.select()} onChange={(e) => setQty(i.id, e.target.value)} onBlur={() => { if (i.qty === '') setQty(i.id, 1); }} style={{ width: 60, padding: '5px 8px', minHeight: 32 }} /></td>
+                            <td><strong>{tzs(i.price * i.qty)}</strong></td>
+                            <td><button className="btn-sm btn-bad" onClick={() => remove(i.id)} aria-label="Remove item">×</button></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot>
+                        <tr>
+                          <td colSpan="2"><strong>Total ({cartQty} units)</strong></td><td></td>
+                          <td><strong style={{ fontSize: 15, color: 'var(--green)' }}>{tzs(total)}</strong></td><td></td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  )}
                 </div>
               </div>
-            )}
-            <button className="primary" style={{ width: '100%', marginTop: 10 }} disabled={busy || !cart.length || (method === 'CASH' && tendered && Number(tendered) < total)} onClick={checkout}>
-              {busy ? 'Processing...' : `Complete sale (${tzs(total)})`}
-            </button>
+
+              <aside className="checkout-side">
+                <div className="sum-card">
+                  <div className="sum-row"><span>Items</span><span>{cartQty} units</span></div>
+                  <div className="sum-row total"><span>Total payable</span><strong>{tzs(total)}</strong></div>
+                </div>
+
+                <label>Customer / Patient Name (Optional)
+                  <input placeholder="e.g. John Doe" value={customer} onChange={(e) => setCustomer(e.target.value)} />
+                </label>
+
+                <label>Payment Method
+                  <div className="pay-methods">
+                    {[['CASH', 'Cash'], ['MOBILE_MONEY', 'Mobile money'], ['CARD', 'Card']].map(([k, l]) => (
+                      <button type="button" key={k} className={`pay-chip ${method === k ? 'active' : ''}`} onClick={() => setMethod(k)}>{l}</button>
+                    ))}
+                  </div>
+                </label>
+
+                {method === 'CASH' && (
+                  <div className="calc-box">
+                    <div className="row">
+                      <label style={{ flex: 1, margin: 0 }}>Cash Tendered (TZS)<input type="number" placeholder="Amount received" value={tendered} onChange={(e) => setTendered(e.target.value)} /></label>
+                      <div style={{ textAlign: 'right' }}><span>{tendered && Number(tendered) < total ? 'Still owed:' : 'Change to return:'}</span><p className="big" style={{ color: tendered && Number(tendered) < total ? 'var(--bad)' : 'var(--green)' }}>{tzs(tendered && Number(tendered) < total ? total - Number(tendered) : change)}</p></div>
+                    </div>
+                  </div>
+                )}
+
+                <button className="primary checkout-btn" disabled={busy || !cart.length || (method === 'CASH' && tendered && Number(tendered) < total)} onClick={checkout}>
+                  {busy ? 'Processing...' : `Complete sale · ${tzs(total)}`}
+                </button>
+              </aside>
+            </div>
+
             {receipt && (
-              <div className="receipt" style={{ marginTop: 14 }}>
+              <div className="receipt-card">
                 {printing && (
                   <PrintSheet name={`Fordpharmacy-Receipt-${receipt.receiptNo}`} page={`size: 80mm ${80 + receipt.items.length * 10}mm; margin: 0`} onDone={() => setPrinting(false)}>
                     <div className="slip">
@@ -177,12 +202,25 @@ export default function Pos({ meds = [], sales = [], reload, selectedDate }) {
                     </div>
                   </PrintSheet>
                 )}
-                <div className="row"><strong>FORD PHARMACY</strong><button className="btn-sm no-print" onClick={() => setPrinting(true)}>Print</button></div>
-                <p>Receipt: #{receipt.receiptNo || 'PAID'}<br />Date: {receipt.date}<br />Payment: {receipt.method.replace('_', ' ')}{receipt.customer && <><br />Customer: {receipt.customer}</>}</p><hr style={{ margin: '6px 0' }} />
-                {receipt.items.map((i) => <div key={i.id} className="row"><span>{i.name} × {i.qty}</span><span>{tzs(i.price * i.qty)}</span></div>)}
-                <hr style={{ margin: '6px 0' }} />
-                <div className="row"><strong>TOTAL AMOUNT</strong><strong>{tzs(receipt.total)}</strong></div>
-                {receipt.method === 'CASH' && <div className="row" style={{ fontSize: 11, color: '#555' }}><span>Paid: {tzs(receipt.tendered)}</span><span>Change: {tzs(receipt.change)}</span></div>}
+                <div className="receipt-head">
+                  <span className="receipt-check">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5" /></svg>
+                  </span>
+                  <div>
+                    <strong>Sale completed</strong>
+                    <span>Receipt #{receipt.receiptNo || 'PAID'} · {receipt.method.replace('_', ' ')}{receipt.customer ? ` · ${receipt.customer}` : ''}</span>
+                  </div>
+                  <button className="btn-sm" onClick={() => setPrinting(true)}>Print receipt</button>
+                </div>
+                <div className="receipt">
+                  <div className="receipt-brand">FORD PHARMACY</div>
+                  <p>Receipt: #{receipt.receiptNo || 'PAID'}<br />Date: {receipt.date}<br />Payment: {receipt.method.replace('_', ' ')}{receipt.customer && <><br />Customer: {receipt.customer}</>}</p>
+                  <hr style={{ margin: '8px 0' }} />
+                  {receipt.items.map((i) => <div key={i.id} className="row"><span>{i.name} × {i.qty}</span><span>{tzs(i.price * i.qty)}</span></div>)}
+                  <hr style={{ margin: '8px 0' }} />
+                  <div className="row"><strong>TOTAL AMOUNT</strong><strong>{tzs(receipt.total)}</strong></div>
+                  {receipt.method === 'CASH' && <div className="row" style={{ fontSize: 11, color: '#555' }}><span>Paid: {tzs(receipt.tendered)}</span><span>Change: {tzs(receipt.change)}</span></div>}
+                </div>
               </div>
             )}
           </div>

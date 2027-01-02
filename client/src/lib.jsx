@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 export const tzs = (n) => `TZS ${Math.round(Number(n) || 0).toLocaleString('en-US')}`;
 export const day = (d) => d ? new Date(d).toLocaleDateString('en-CA', { timeZone: 'Africa/Dar_es_Salaam' }) : '-';
 export const medLabel = (m) => `${m.name}-${m.category?.name || 'No category'}`;
@@ -27,6 +27,34 @@ export async function api(path, body, method = body ? 'POST' : 'GET') {
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(data.error || 'Server error'), { status: r.status });
   return data;
+}
+let emitToast = null;
+export function toast(text, kind = 'success') {
+  if (emitToast) emitToast({ id: `${Date.now()}-${Math.random()}`, text, kind });
+}
+export function ToastHost() {
+  const [list, setList] = useState([]);
+  useEffect(() => {
+    emitToast = (t) => {
+      setList((l) => [...l, t]);
+      setTimeout(() => setList((l) => l.filter((x) => x.id !== t.id)), 3600);
+    };
+    return () => { emitToast = null; };
+  }, []);
+  return (
+    <div className="toast-host" role="status" aria-live="polite">
+      {list.map((t) => (
+        <div key={t.id} className={`toast ${t.kind}`}>
+          <span className="toast-icon">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              {t.kind === 'error' ? <><path d="M18 6L6 18" /><path d="M6 6l12 12" /></> : <path d="M20 6L9 17l-5-5" />}
+            </svg>
+          </span>
+          <span>{t.text}</span>
+        </div>
+      ))}
+    </div>
+  );
 }
 export function Form({ fields, values = {}, button = 'Save', onSave }) {
   const [msg, setMsg] = useState({ t: '', ok: true });
@@ -59,13 +87,13 @@ export function Table({ head, rows, foot, empty = 'Nothing to show yet.' }) {
   const shown = rows.filter((r) => (r.search || '').toLowerCase().includes(q.toLowerCase()));
   return (
     <div className="card">
-      <input aria-label="Search" placeholder="Search..." value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 8 }} />
+      <input className="table-search" aria-label="Search" placeholder="Search..." value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="scroll"><table>
         <thead><tr>{head.map((h) => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>{shown.map((r) => <tr key={r.id}>{r.cells.map((c, i) => <td key={i}>{c}</td>)}</tr>)}</tbody>
         {foot && <tfoot>{foot}</tfoot>}
       </table></div>
-      {!shown.length && <p style={{ padding: '8px 0', color: '#666' }}>{empty}</p>}
+      {!shown.length && <p className="empty-note">{empty}</p>}
     </div>
   );
 }

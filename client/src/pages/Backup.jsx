@@ -22,7 +22,7 @@ export default function Backup({ reload }) {
   const latest = files.find((f) => f.file.startsWith('day-'));
 
   return (
-    <div className="card" style={{ maxWidth: 420 }}>
+    <div className="card">
       <h2>Backup and Restore</h2>
       <p style={{ marginBottom: 12 }}>One backup per day, updated every hour and when the system is closed. Keep a copy on a flash drive.</p>
       <button className="primary" style={{ width: 'auto' }} onClick={backupNow}>Back up now</button>

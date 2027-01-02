@@ -10,7 +10,7 @@ export default function Reset({ reload }) {
     ['password', 'Your password', 'password']
   ];
   return (
-    <div className="card" style={{ maxWidth: 420, borderColor: 'var(--bad-border)' }}>
+    <div className="card danger-card">
       <h2 className="bad">Start afresh</h2>
       <p style={{ marginBottom: 12 }}>This deletes your shop records. A backup file is saved on the server first. Your login stays.</p>
       <Form button="Delete records" fields={fields} onSave={async (d) => { await api('/reset', d); await reload(); }} />

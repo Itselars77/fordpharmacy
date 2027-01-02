@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Table, Form, api, tzs } from '../lib.jsx';
+import { Table, Form, api, tzs, toast } from '../lib.jsx';
 
 export default function Medicines({ meds, categories, reload }) {
   const [open, setOpen] = useState(false);
@@ -30,9 +30,16 @@ export default function Medicines({ meds, categories, reload }) {
 
   return (
     <div>
-      <div className="print-actions">
-        <button className="btn-sm" disabled={!active.length} onClick={() => setPrintList(active)}>Print / Save PDF (all active)</button>
-        <button className="btn-sm" disabled={!low.length} onClick={() => setPrintList(low)}>Print / Save PDF (low stock: {low.length})</button>
+      <div className="toolbar">
+        <div className="toolbar-info">
+          <strong>{active.length} active medicine{active.length === 1 ? '' : 's'}</strong>
+          <span>{low.length ? `${low.length} low on stock` : 'Stock levels healthy'}</span>
+        </div>
+        <div className="toolbar-actions">
+          <button className="btn-sm" disabled={!active.length} onClick={() => setPrintList(active)}>Print all active</button>
+          <button className="btn-sm" disabled={!low.length} onClick={() => setPrintList(low)}>Print low stock ({low.length})</button>
+          <button className="primary" style={{ width: 'auto' }} onClick={() => { setOpen(true); setEditing(null); }}>+ Add medicine</button>
+        </div>
       </div>
       <Table head={['Name', 'Category', 'Price', 'Stock', 'Status', 'Action']} rows={meds.map((m) => ({
         id: m.id, search: `${m.name} ${m.category?.name || ''}`,
@@ -40,13 +47,13 @@ export default function Medicines({ meds, categories, reload }) {
           <strong>{m.name}</strong>, m.category?.name || '-', tzs(m.sellingPrice),
           <span className={m.stock <= m.minimumStock ? 'bad' : ''}>{m.stock} units</span>,
           <span className={`tag ${m.isActive ? '' : 'tag-bad'}`}>{m.isActive ? 'Active' : 'Disabled'}</span>,
-          <div className="print-actions"><button className="btn-sm" onClick={() => { setEditing(m); setOpen(false); }}>Edit</button><button className="btn-sm" onClick={async () => { try { await api(`/medicines/${m.id}`, { isActive: !m.isActive }, 'PUT'); reload(); } catch (e) { alert(e.message); } }}>{m.isActive ? 'Disable' : 'Enable'}</button></div>
+          <div className="print-actions"><button className="btn-sm" onClick={() => { setEditing(m); setOpen(false); }}>Edit</button><button className="btn-sm" onClick={async () => { try { await api(`/medicines/${m.id}`, { isActive: !m.isActive }, 'PUT'); reload(); toast(m.isActive ? 'Medicine disabled' : 'Medicine enabled'); } catch (e) { toast(e.message, 'error'); } }}>{m.isActive ? 'Disable' : 'Enable'}</button></div>
         ]
       }))} />
       {editing && (
         <div className="card" style={{ maxWidth: 480, marginTop: 14 }} ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>
           <div className="row" style={{ marginBottom: 10 }}><h2>Edit {editing.name}</h2><button className="btn-sm" onClick={() => setEditing(null)}>Cancel</button></div>
-          <Form key={editing.id} button="Save changes" fields={fields} values={editing} onSave={async (d) => { await api(`/medicines/${editing.id}`, d, 'PUT'); setEditing(null); reload(); }} />
+          <Form key={editing.id} button="Save changes" fields={fields} values={editing} onSave={async (d) => { await api(`/medicines/${editing.id}`, d, 'PUT'); setEditing(null); reload(); toast('Changes saved'); }} />
         </div>
       )}
       {printList && createPortal(
@@ -58,13 +65,12 @@ export default function Medicines({ meds, categories, reload }) {
             <tbody>{printList.map((m, i) => <tr key={m.id}><td>{i + 1}</td><td>{m.name}</td><td>{m.category?.name || '-'}</td><td>{m.unitName}</td><td>{m.stock}</td><td></td></tr>)}</tbody>
           </table>
         </div>, document.body)}
-      <div style={{ marginTop: 14 }}>
-        {!open ? <button className="primary" style={{ width: 'auto' }} onClick={() => setOpen(true)}>+ Add medicine</button>
-        : <div className="card" style={{ maxWidth: 480 }}>
-            <div className="row" style={{ marginBottom: 10 }}><h2>Add medicine</h2><button className="btn-sm" onClick={() => setOpen(false)}>Cancel</button></div>
-            <Form button="Add medicine" fields={fields} onSave={async (d) => { await api('/medicines', d); setOpen(false); reload(); }} />
-          </div>}
-      </div>
+      {open && (
+        <div className="card" style={{ maxWidth: 480, marginTop: 14 }}>
+          <div className="row" style={{ marginBottom: 10 }}><h2>Add medicine</h2><button className="btn-sm" onClick={() => setOpen(false)}>Cancel</button></div>
+          <Form button="Add medicine" fields={fields} onSave={async (d) => { await api('/medicines', d); setOpen(false); reload(); toast('Medicine added'); }} />
+        </div>
+      )}
     </div>
   );
 }

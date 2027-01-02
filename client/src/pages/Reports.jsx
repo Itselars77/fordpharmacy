@@ -79,7 +79,7 @@ export default function Reports({ sales = [], expenses = [], batches = [], meds 
   return (
     <div>
       <div className="row" style={{ marginBottom: 14 }}>
-        <div style={{ display: 'flex', gap: 6 }}>
+        <div className="segmented" role="tablist" aria-label="Report range">
           {[
             ['today', 'Today'],
             ['week', 'This Week'],
@@ -88,20 +88,22 @@ export default function Reports({ sales = [], expenses = [], batches = [], meds 
           ].map(([k, label]) => (
             <button
               key={k}
-              className="btn-sm"
-              style={{
-                background: range === k ? 'var(--green-light)' : 'var(--card)',
-                color: range === k ? 'var(--green)' : 'inherit',
-                fontWeight: range === k ? 700 : 500,
-                borderColor: range === k ? 'var(--green)' : 'var(--line)'
-              }}
+              type="button"
+              role="tab"
+              aria-selected={range === k}
+              className={`seg-btn ${range === k ? 'active' : ''}`}
               onClick={() => setRange(k)}
             >
               {label}
             </button>
           ))}
         </div>
-        <button className="btn-sm" onClick={exportCSV}>📥 Export Sales CSV</button>
+        <button className="btn-sm" onClick={exportCSV}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="M7 10l5 5 5-5" /><path d="M12 15V3" />
+          </svg>
+          Export Sales CSV
+        </button>
         <button className="primary" style={{ width: 'auto' }} onClick={() => setPrinting(true)}>Print / Save PDF</button>
       </div>
 

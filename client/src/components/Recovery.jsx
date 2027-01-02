@@ -12,7 +12,7 @@ const Code = ({ value }) => (
 export function RecoveryCard() {
   const [code, setCode] = useState('');
   return (
-    <div className="card" style={{ maxWidth: 420 }}>
+    <div className="card">
       <h2>Recovery Code</h2>
       <p style={{ marginBottom: 12 }}>Use it if you forget your password. Creating a new code cancels the old one.</p>
       {code && <Code value={code} />}

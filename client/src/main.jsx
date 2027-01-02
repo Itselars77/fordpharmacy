@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import { api, Form, Table, day, tzs, medLabel, receiptNumbers, soonestExpiry } from './lib.jsx';
+import { api, Form, Table, day, tzs, medLabel, receiptNumbers, soonestExpiry, ToastHost } from './lib.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import ReportSheet from './components/ReportSheet.jsx';
 import Records from './pages/Records.jsx';
@@ -22,7 +22,14 @@ import './style.css';
 import './layout.css';
 
 // 'Notifications' removed from pages list
-const pages = ['Dashboard', 'Medicines', 'Categories', 'Purchases', 'Point of Sale', 'Sales History', 'Inventory & Stock', 'Expenses', 'Reports', 'Settings'];
+const navGroups = [
+  ['Overview', ['Dashboard']],
+  ['Selling', ['Point of Sale', 'Sales History', 'Purchases', 'Expenses']],
+  ['Stock', ['Medicines', 'Categories', 'Inventory & Stock']],
+  ['Business', ['Reports']],
+  ['Account', ['Settings']],
+];
+const pages = navGroups.flatMap(([, list]) => list);
 const sources = ['/medicines', '/categories', '/expenses', '/batches', '/sales', '/purchases', '/me'];
 const dateFilterPages = ['Sales History', 'Purchases', 'Point of Sale', 'Expenses', 'Reports'];
 
@@ -226,6 +233,7 @@ function LoginPage({ onLogin, error }) {
       <div className="login-body">
         <div>
           <img className="login-logo" src="/logo.png" alt="Ford Pharmacy. Your health, our priority" />
+          <h1 className="hero-title">Run your pharmacy with <span>clarity and confidence.</span></h1>
           <p className="hero-p">Streamline your pharmacy operations, manage inventory, sales, and reports — all in one secure and easy-to-use platform.</p>
           <div className="feature-grid">
             <div className="feat-card">
@@ -379,6 +387,7 @@ function LoginPage({ onLogin, error }) {
 
 function App() {
   const [data, setData] = useState(null);
+  const [checking, setChecking] = useState(true);
   const [page, setPage] = useState('Dashboard');
   const [menu, setMenu] = useState(false);
   const [printSales, setPrintSales] = useState(false);
@@ -412,12 +421,23 @@ function App() {
     } catch (e) {
       if (e.status === 401) setData(null);
       else setError(e.message);
+    } finally {
+      setChecking(false);
     }
   }
 
   useEffect(() => {
     reload();
   }, []);
+
+  if (checking && !data) {
+    return (
+      <div className="splash">
+        <img src="/logo.png" alt="Ford Pharmacy" />
+        <span className="spinner" role="status" aria-label="Loading" />
+      </div>
+    );
+  }
 
   if (!data) {
     return (
@@ -512,8 +532,14 @@ function App() {
           ))}
         </div>
 
-        <div className="print-actions">
-          <button className="primary" style={{ width: 'auto' }} disabled={!filteredSales.filter((s) => !s.voidedAt).length} onClick={() => setPrintSales(true)}>Print / Save PDF</button>
+        <div className="toolbar">
+          <div className="toolbar-info">
+            <strong>{filteredSales.length} transaction{filteredSales.length === 1 ? '' : 's'} on {selectedDate}</strong>
+            <span>{filteredSales.filter((s) => !s.voidedAt).length} completed · {filteredSales.filter((s) => s.voidedAt).length} voided</span>
+          </div>
+          <div className="toolbar-actions">
+            <button className="primary" style={{ width: 'auto' }} disabled={!filteredSales.filter((s) => !s.voidedAt).length} onClick={() => setPrintSales(true)}>Print / Save PDF</button>
+          </div>
         </div>
         {printSales && (
           <ReportSheet title="Sales Report" period={selectedDate} onDone={() => setPrintSales(false)}
@@ -562,8 +588,8 @@ function App() {
     Expenses: <Expenses expenses={expenses} reload={reload} selectedDate={selectedDate} />,
     Reports: <Reports {...data} selectedDate={selectedDate} />,
     Settings: (
-      <>
-        <div className="card" style={{ maxWidth: 420 }}>
+      <div className="settings-grid">
+        <div className="card">
           <h2>Edit Profile</h2>
           <PhotoUpload photo={me.photo} reload={reload} />
           <Form
@@ -579,7 +605,7 @@ function App() {
             }}
           />
         </div>
-        <div className="card" style={{ maxWidth: 420 }}>
+        <div className="card">
           <h2>Change Password</h2>
           <Form
             button="Update Password"
@@ -593,7 +619,7 @@ function App() {
         <RecoveryCard />
         <Backup reload={reload} />
         <Reset reload={reload} />
-      </>
+      </div>
     ),
   };
 
@@ -604,20 +630,25 @@ function App() {
           <img className="side-logo" src="/logo.png" alt="Ford Pharmacy" />
         </div>
         <nav>
-          {pages.map((p) => (
-            <button
-              key={p}
-              title={p}
-              aria-label={p}
-              aria-current={page === p}
-              onClick={() => {
-                setPage(p);
-                if (matchMedia('(max-width: 900px)').matches) setMenu(false);
-              }}
-            >
-              <NavIcon name={p} />
-              <span>{p}</span>
-            </button>
+          {navGroups.map(([label, list]) => (
+            <div className="nav-group" key={label}>
+              <span className="nav-label">{label}</span>
+              {list.map((p) => (
+                <button
+                  key={p}
+                  title={p}
+                  aria-label={p}
+                  aria-current={page === p}
+                  onClick={() => {
+                    setPage(p);
+                    if (matchMedia('(max-width: 900px)').matches) setMenu(false);
+                  }}
+                >
+                  <NavIcon name={p} />
+                  <span>{p}</span>
+                </button>
+              ))}
+            </div>
           ))}
         </nav>
       </aside>
@@ -630,6 +661,7 @@ function App() {
               <path d="M4 6h16M4 12h16M4 18h16" />
             </svg>
           </button>
+          <div className="topbar-title"><span>Ford Pharmacy</span><strong>{page}</strong></div>
           <div className="mobile-brand"><img src="/logo.png" alt="" /><strong>FORDPHARMACY</strong></div>
           <div className="topbar-actions">
             {dateFilterPages.includes(page) && <DateNavigator date={selectedDate} onChange={setSelectedDate} />}
@@ -654,10 +686,6 @@ function App() {
               name={me.fullName || me.username}
               photo={me.photo}
               onSettings={() => setPage('Settings')}
-              onLogout={async () => {
-                await api('/logout', {});
-                setData(null);
-              }}
             />
           </div>
         </div>
@@ -667,7 +695,7 @@ function App() {
             {error}
           </p>
         )}
-        {views[page]}
+        <div className="page" key={page}>{views[page]}</div>
         {voiding && (
           <div className="alert-back">
             <form className="alert-box" onSubmit={async (e) => {
@@ -686,7 +714,8 @@ function App() {
             </form>
           </div>
         )}
-        <MobileNav pages={pages} page={page} onGo={setPage} name={me.fullName || me.username} photo={me.photo} onLogout={async () => { await api('/logout', {}); setData(null); }} />
+        <MobileNav pages={pages} page={page} onGo={setPage} name={me.fullName || me.username} photo={me.photo} />
+        <ToastHost />
       </main>
     </div>
   );

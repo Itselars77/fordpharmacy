@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import ReportSheet from '../components/ReportSheet.jsx';
-import { Table, Form, api, tzs, day } from '../lib.jsx';
+import { Table, Form, api, tzs, day, toast } from '../lib.jsx';
 
 export default function Expenses({ expenses = [], reload, selectedDate }) {
   const [open, setOpen] = useState(false);
@@ -33,7 +33,16 @@ export default function Expenses({ expenses = [], reload, selectedDate }) {
         ))}
       </div>
 
-      <div className="print-actions"><button className="primary" style={{ width: 'auto' }} disabled={!dayExpenses.length} onClick={() => setPrinting(true)}>Print / Save PDF</button></div>
+      <div className="toolbar">
+        <div className="toolbar-info">
+          <strong>{dayExpenses.length} expense{dayExpenses.length === 1 ? '' : 's'} on {activeDate}</strong>
+          <span>{tzs(dayTotal)} recorded for the day</span>
+        </div>
+        <div className="toolbar-actions">
+          <button className="btn-sm" disabled={!dayExpenses.length} onClick={() => setPrinting(true)}>Print / Save PDF</button>
+          <button className="primary" style={{ width: 'auto' }} onClick={() => setOpen(true)}>+ Record expense</button>
+        </div>
+      </div>
       {printing && <ReportSheet title="Expenses Report" period={activeDate} onDone={() => setPrinting(false)} summary={[['Records', dayExpenses.length], ['Day total', tzs(dayTotal)], ['This month', tzs(totalMonth)]]} head={['Date', 'Description', 'Amount']} rows={dayExpenses.map((e) => [day(e.spentOn), e.description, tzs(e.amount)])} />}
 
       <Table
@@ -44,7 +53,7 @@ export default function Expenses({ expenses = [], reload, selectedDate }) {
             day(e.spentOn),
             <strong>{e.description}</strong>,
             <span style={{ fontWeight: 700, color: 'var(--ink)' }}>{tzs(e.amount)}</span>,
-            <button className="btn-sm btn-bad" onClick={async () => { if (confirm('Delete this expense?')) { try { await api(`/expenses/${e.id}`, null, 'DELETE'); reload(); } catch (err) { alert(err.message); } } }}>Delete</button>
+            <button className="btn-sm btn-bad" onClick={async () => { if (confirm('Delete this expense?')) { try { await api(`/expenses/${e.id}`, null, 'DELETE'); reload(); toast('Expense deleted'); } catch (err) { toast(err.message, 'error'); } } }}>Delete</button>
           ]
         }))}
         foot={
@@ -60,13 +69,12 @@ export default function Expenses({ expenses = [], reload, selectedDate }) {
         }
       />
 
-      <div style={{ marginTop: 14 }}>
-        {!open ? <button className="primary" style={{ width: 'auto' }} onClick={() => setOpen(true)}>+ Record New Expense</button>
-        : <div className="card" style={{ maxWidth: 480 }}>
-            <div className="row" style={{ marginBottom: 10 }}><h2>Add New Expense</h2><button className="btn-sm" onClick={() => setOpen(false)}>Cancel</button></div>
-            <Form values={{ spentOn: today }} button="Save Expense" fields={fields} onSave={async (d) => { await api('/expenses', d); setOpen(false); reload(); }} />
-          </div>}
-      </div>
+      {open && (
+        <div className="card" style={{ maxWidth: 480, marginTop: 14 }}>
+          <div className="row" style={{ marginBottom: 10 }}><h2>Add New Expense</h2><button className="btn-sm" onClick={() => setOpen(false)}>Cancel</button></div>
+          <Form values={{ spentOn: today }} button="Save Expense" fields={fields} onSave={async (d) => { await api('/expenses', d); setOpen(false); reload(); toast('Expense recorded'); }} />
+        </div>
+      )}
     </div>
   );
 }

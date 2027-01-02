@@ -4,7 +4,7 @@ import NavIcon from './NavIcon.jsx';
 // The three pages shown in the bottom bar; all others go under "More"
 const main = { Dashboard: 'Home', Medicines: 'Medicines', 'Point of Sale': 'Sales' };
 
-export default function MobileNav({ pages, page, onGo, name, photo, onLogout }) {
+export default function MobileNav({ pages, page, onGo, name, photo }) {
   const [open, setOpen] = useState(false);
   const go = (p) => { setOpen(false); onGo(p); window.scrollTo(0, 0); };
   useEffect(() => {
@@ -29,7 +29,6 @@ export default function MobileNav({ pages, page, onGo, name, photo, onLogout }) 
                 <NavIcon name={p} /><span>{p}</span><b>›</b>
               </button>
             ))}
-            <button className="sheet-item split logout" onClick={onLogout}><span>Log Out</span></button>
           </div>
         </div>
       )}
