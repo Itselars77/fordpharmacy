@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import PrintSheet from '../components/PrintSheet.jsx';
 import { Table, Modal, api, tzs, day, medLabel, receiptNumbers } from '../lib.jsx';
 
-export default function Pos({ meds = [], sales = [], reload, selectedDate }) {
+export default function Pos({ meds = [], sales = [], reload, selectedDate, me }) {
   const [open, setOpen] = useState(false);
   const [cart, setCart] = useState([]);
   const [method, setMethod] = useState('CASH');
@@ -12,6 +12,8 @@ export default function Pos({ meds = [], sales = [], reload, selectedDate }) {
   const [qtyInput, setQtyInput] = useState(1);
   const [receipt, setReceipt] = useState(null);
   const [err, setErr] = useState('');
+  // Printed on the receipt, so the customer slip names the cashier
+  const servedBy = me ? me.fullName || me.username : '';
 
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -192,6 +194,7 @@ export default function Pos({ meds = [], sales = [], reload, selectedDate }) {
                     <div className="slip">
                       <strong>FORD PHARMACY</strong><br />0796091407<hr />
                       Receipt #{receipt.receiptNo || 'PAID'}<br />{receipt.date}<br />{receipt.method.replace('_', ' ')}
+                      {servedBy && <><br />Served by: {servedBy}</>}
                       {receipt.customer && <><br />Customer: {receipt.customer}</>}<hr />
                       {receipt.items.map((i) => <div key={i.id} className="row"><span>{i.name} x{i.qty}</span><span>{tzs(i.price * i.qty)}</span></div>)}
                       <hr /><div className="row"><strong>TOTAL</strong><strong>{tzs(receipt.total)}</strong></div>
@@ -212,7 +215,7 @@ export default function Pos({ meds = [], sales = [], reload, selectedDate }) {
                 </div>
                 <div className="receipt">
                   <div className="receipt-brand">FORD PHARMACY</div>
-                  <p>Receipt: #{receipt.receiptNo || 'PAID'}<br />Date: {receipt.date}<br />Payment: {receipt.method.replace('_', ' ')}{receipt.customer && <><br />Customer: {receipt.customer}</>}</p>
+                  <p>Receipt: #{receipt.receiptNo || 'PAID'}<br />Date: {receipt.date}<br />Payment: {receipt.method.replace('_', ' ')}{receipt.customer && <><br />Customer: {receipt.customer}</>}{servedBy && <><br />Served by: {servedBy}</>}</p>
                   <hr style={{ margin: '8px 0' }} />
                   {receipt.items.map((i) => <div key={i.id} className="row"><span>{i.name} × {i.qty}</span><span>{tzs(i.price * i.qty)}</span></div>)}
                   <hr style={{ margin: '8px 0' }} />

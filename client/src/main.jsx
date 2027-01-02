@@ -18,19 +18,28 @@ import ThemeToggle from './components/ThemeToggle.jsx';
 import MobileNav from './components/MobileNav.jsx';
 import NavIcon from './components/NavIcon.jsx';
 import ProfileMenu from './components/ProfileMenu.jsx';
+import Users from './pages/Users.jsx';
 import './style.css';
 import './layout.css';
 
 // 'Notifications' removed from pages list
-const navGroups = [
+const ownerGroups = [
   ['Overview', ['Dashboard']],
   ['Selling', ['Point of Sale', 'Sales History', 'Purchases', 'Expenses']],
   ['Stock', ['Medicines', 'Categories', 'Inventory & Stock']],
   ['Business', ['Reports']],
+  ['Account', ['Users', 'Settings']],
+];
+// A seller only sells: the three pages they need, plus their own profile
+const sellerGroups = [
+  ['Selling', ['Point of Sale', 'Sales History', 'Expenses']],
   ['Account', ['Settings']],
 ];
-const pages = navGroups.flatMap(([, list]) => list);
-const sources = ['/medicines', '/categories', '/expenses', '/batches', '/sales', '/purchases', '/me'];
+// The server sends a seller no buying prices, so these are the only lists they may ask for
+const sources = {
+  owner: ['/medicines', '/categories', '/expenses', '/batches', '/sales', '/purchases'],
+  seller: ['/medicines', '/expenses', '/sales'],
+};
 const dateFilterPages = ['Sales History', 'Purchases', 'Point of Sale', 'Expenses', 'Reports'];
 
 function DateNavigator({ date, onChange }) {
@@ -388,7 +397,8 @@ function LoginPage({ onLogin, error }) {
 function App() {
   const [data, setData] = useState(null);
   const [checking, setChecking] = useState(true);
-  const [page, setPage] = useState('Dashboard');
+  // The asked-for page; what actually renders is narrowed down to the role below
+  const [requestedPage, setPage] = useState('Dashboard');
   const [menu, setMenu] = useState(false);
   const [printSales, setPrintSales] = useState(false);
   const [voiding, setVoiding] = useState(null);
@@ -413,10 +423,23 @@ function App() {
 
   async function reload() {
     try {
-      let [meds, categories, expenses, batches, sales, purchases, me] = await Promise.all(sources.map((s) => api(s)));
+      const me = await api('/me');
+      const paths = sources[me.role === 'owner' ? 'owner' : 'seller'];
+      const results = await Promise.all(paths.map((p) => api(p)));
+      // Keyed by path, so a seller's shorter list can never shift a value into the wrong slot
+      const byPath = Object.fromEntries(paths.map((p, i) => [p, results[i]]));
+      let sales = byPath['/sales'];
       // A void sale counts as zero everywhere; its original details are kept for history
-      sales = sales.map((s) => (s.voidedAt ? { ...s, original: { items: s.items, total: s.total }, items: [], total: 0, method: 'VOID' } : s));
-      setData({ meds, categories, expenses, batches, sales, purchases, me });
+      sales = (sales || []).map((s) => (s.voidedAt ? { ...s, original: { items: s.items, total: s.total }, items: [], total: 0, method: 'VOID' } : s));
+      setData({
+        meds: byPath['/medicines'] || [],
+        categories: byPath['/categories'] || [],
+        expenses: byPath['/expenses'] || [],
+        batches: byPath['/batches'] || [],
+        sales,
+        purchases: byPath['/purchases'] || [],
+        me,
+      });
       setError('');
     } catch (e) {
       if (e.status === 401) setData(null);
@@ -457,6 +480,11 @@ function App() {
   }
 
   const { meds, categories, expenses, batches, sales, purchases, me } = data;
+  const isOwner = me.role === 'owner';
+  const groups = isOwner ? ownerGroups : sellerGroups;
+  const allowed = groups.flatMap(([, list]) => list);
+  // A seller can never land on a page that is not theirs
+  const page = allowed.includes(requestedPage) ? requestedPage : allowed[0];
   const today = day(Date.now());
   const todays = sales.filter((s) => day(s.createdAt) === today);
   const profit = todays.flatMap((s) => s.items || []).reduce((n, i) => n + (i.unitPrice - i.unitCost) * i.quantity, 0);
@@ -482,7 +510,9 @@ function App() {
 
   const saleTable = (list, foot = null) => (
     <Table
-      head={['Receipt No.', 'Date & Time', 'Items Dispensed', 'Category', 'Payment Method', 'Total Amount', 'Action']}
+      head={isOwner
+        ? ['Receipt No.', 'Date & Time', 'Sold by', 'Items Dispensed', 'Category', 'Payment Method', 'Total Amount', 'Action']
+        : ['Receipt No.', 'Date & Time', 'Items Dispensed', 'Category', 'Payment Method', 'Total Amount', 'Action']}
       rows={list.map((s) => {
         const lines = s.original?.items || s.items;
         const items = lines?.map((i) => `${i.batch?.medicine?.name || 'Item'} x${i.quantity}`).join(', ') || '-';
@@ -496,11 +526,13 @@ function App() {
               {s.customer && <div>{s.customer}</div>}
             </>,
             new Date(s.createdAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }),
+            // A seller only ever sees their own sales, so the name is redundant for them
+            ...(isOwner ? [s.user?.fullName || s.user?.username || '-'] : []),
             items,
             cats,
             <span className="tag">{s.method.replace('_', ' ')}</span>,
             s.voidedAt ? <del>{tzs(s.original.total)}</del> : <strong>{tzs(s.total)}</strong>,
-            s.voidedAt ? <span className="tag tag-bad" title={s.voidReason}>Void: {s.voidReason}</span> : <button className="btn-sm btn-bad" onClick={() => setVoiding({ id: s.id, number: numbers[s.id], reason: '', error: '' })}>Void</button>,
+            s.voidedAt ? <span className="tag tag-bad" title={s.voidReason}>Void: {s.voidReason}</span> : isOwner ? <button className="btn-sm btn-bad" onClick={() => setVoiding({ id: s.id, number: numbers[s.id], reason: '', error: '' })}>Void</button> : <span className="tag">{s.method === 'VOID' ? '-' : 'Completed'}</span>,
           ],
         };
       })}
@@ -515,7 +547,7 @@ function App() {
     Medicines: <Medicines meds={meds} categories={categories} reload={reload} />,
     Categories: records('categories', categories, [['name', 'Category name']]),
     Purchases: <Purchases purchases={purchases} selectedDate={selectedDate} />,
-    'Point of Sale': <Pos meds={meds} sales={sales} reload={reload} selectedDate={selectedDate} />,
+    'Point of Sale': <Pos meds={meds} sales={sales} reload={reload} selectedDate={selectedDate} me={me} />,
     'Sales History': (
       <div>
         <div className="stats">
@@ -551,7 +583,7 @@ function App() {
         {saleTable(
           filteredSales,
           <tr className="table-total-row">
-            <td colSpan="5">
+            <td colSpan={isOwner ? 6 : 5}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span className="tag" style={{ background: 'var(--green)', color: '#fff' }}>
                   DAY SETTLEMENT
@@ -585,8 +617,9 @@ function App() {
       </div>
     ),
     'Inventory & Stock': <Inventory batches={batches} meds={meds} reload={reload} />,
-    Expenses: <Expenses expenses={expenses} reload={reload} selectedDate={selectedDate} />,
+    Expenses: <Expenses expenses={expenses} reload={reload} selectedDate={selectedDate} canDelete={isOwner} />,
     Reports: <Reports {...data} selectedDate={selectedDate} />,
+    Users: <Users me={me} />,
     Settings: (
       <div className="settings-grid">
         <div className="card">
@@ -617,8 +650,13 @@ function App() {
           />
         </div>
         <RecoveryCard />
-        <Backup reload={reload} />
-        <Reset reload={reload} />
+        {/* Backups, restore and Start afresh stay with the owner */}
+        {isOwner && (
+          <>
+            <Backup reload={reload} />
+            <Reset reload={reload} />
+          </>
+        )}
       </div>
     ),
   };
@@ -630,7 +668,7 @@ function App() {
           <img className="side-logo" src="/logo.png" alt="Ford Pharmacy" />
         </div>
         <nav>
-          {navGroups.map(([label, list]) => (
+          {groups.map(([label, list]) => (
             <div className="nav-group" key={label}>
               <span className="nav-label">{label}</span>
               {list.map((p) => (
@@ -680,8 +718,8 @@ function App() {
 
             <ThemeToggle />
 
-            {/* YouTube-Style Notification Bell */}
-            <NotificationBell alerts={alerts} onNavigate={(target) => setPage(target)} />
+            {/* YouTube-Style Notification Bell (stock alerts are the owner's business) */}
+            {isOwner && <NotificationBell alerts={alerts} onNavigate={(target) => setPage(target)} />}
             <ProfileMenu
               name={me.fullName || me.username}
               photo={me.photo}
@@ -718,7 +756,7 @@ function App() {
             </form>
           </div>
         )}
-        <MobileNav pages={pages} page={page} onGo={setPage} name={me.fullName || me.username} photo={me.photo} />
+        <MobileNav pages={allowed} page={page} onGo={setPage} name={me.fullName || me.username} photo={me.photo} />
         <ToastHost />
       </main>
     </div>

@@ -13,8 +13,12 @@ model User {
   fullName     String    @default("")
   phone        String    @default("")
   photo        String    @default("")
+  // "owner" runs the shop, "seller" only sells
+  role         String    @default("seller")
+  isActive     Boolean   @default(true)
   sessions     Session[]
   sales        Sale[]
+  expenses     Expense[]
 }
 model Session {
   tokenHash String   @id
@@ -83,6 +87,9 @@ model Expense {
   description String
   amount      Decimal  @db.Decimal(14, 2)
   spentOn     DateTime @db.Date
+  // Who recorded it; kept even if the account is later removed
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
 }
 
 model Purchase {

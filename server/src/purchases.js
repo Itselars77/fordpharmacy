@@ -10,8 +10,8 @@ const Stock = z.object({
 });
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 
-export default function purchases(app, db) {
-  app.get('/api/purchases', async (req, res) => {
+export default function purchases(app, db, owner) {
+  app.get('/api/purchases', owner, async (req, res) => {
     const list = await db.purchase.findMany({ orderBy: { createdAt: 'desc' } });
     // Look up each line's category from its medicine
     const meds = await db.medicine.findMany({ include: { category: true } });
@@ -20,7 +20,7 @@ export default function purchases(app, db) {
   });
 
   // Adding stock saves the batch and its purchase record together
-  app.post('/api/stock', async (req, res) => {
+  app.post('/api/stock', owner, async (req, res) => {
     const { supplierName, invoiceNumber, purchaseDate, expiryDate, quantity, ...line } = Stock.parse(req.body);
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Dar_es_Salaam' }).format(new Date());
     if (expiryDate < today) throw fail('You cannot receive expired stock');

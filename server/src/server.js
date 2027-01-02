@@ -26,6 +26,7 @@ app.post('/api/login', async (req, res) => {
   if (++tries > 10) throw fail('Too many attempts. Wait 15 minutes.', 429);
   const user = await db.user.findUnique({ where: { username: String(req.body.username) } });
   if (!user || !(await bcrypt.compare(String(req.body.password), user.passwordHash))) throw fail('Wrong username or password', 401);
+  if (!user.isActive) throw fail('This account is disabled', 403);
   tries = 0;
   const keep = req.body.remember === true;
   const life = (keep ? 7 * 24 : 12) * 3600e3;
@@ -56,11 +57,19 @@ app.post('/api/recover', async (req, res) => {
   res.json({ code: await newRecoveryCode(user.id) });
 });
 app.use('/api', async (req, res, next) => {
-  const s = req.cookies.sid && (await db.session.findUnique({ where: { tokenHash: hash(req.cookies.sid) } }));
+  const s = req.cookies.sid && (await db.session.findUnique({ where: { tokenHash: hash(req.cookies.sid) }, include: { user: true } }));
   if (!s || s.expiresAt < new Date()) throw fail('Please sign in', 401);
+  // A disabled account loses its sessions at once
+  if (!s.user.isActive) {
+    await db.session.deleteMany({ where: { userId: s.userId } });
+    throw fail('This account is disabled', 403);
+  }
   req.userId = s.userId;
+  req.role = s.user.role;
   next();
 });
+// Everything a seller must not touch passes through here
+const owner = (req, res, next) => { if (req.role !== 'owner') throw fail('Only the owner can do this', 403); next(); };
 
 app.post('/api/logout', async (req, res) => {
   await db.session.deleteMany({ where: { tokenHash: hash(req.cookies.sid) } });
@@ -91,11 +100,11 @@ async function checkMedicine(data, id) {
   const list = await db.medicine.findMany({ where: { categoryId: data.categoryId } });
   if (list.some((m) => m.id !== id && same(m.name) === same(data.name))) throw Object.assign(new Error('This medicine already exists in that category'), { status: 409 });
 }
-app.delete('/api/categories/:id', async (req, res) => {
+app.delete('/api/categories/:id', owner, async (req, res) => {
   if (await db.medicine.count({ where: { categoryId: req.params.id } })) throw Object.assign(new Error('This category is used by medicines, so it cannot be deleted'), { status: 409 });
   res.json(await db.category.delete({ where: { id: req.params.id } }));
 });
-app.put('/api/medicines/:id', async (req, res) => {
+app.put('/api/medicines/:id', owner, async (req, res) => {
   // Enable/Disable sends only isActive
   const data = Object.keys(req.body).join() === 'isActive' ? z.object({ isActive: z.boolean() }).parse(req.body) : Medicine.parse(req.body);
   if (data.name) {
@@ -105,7 +114,7 @@ app.put('/api/medicines/:id', async (req, res) => {
   }
   res.json(await db.medicine.update({ where: { id: req.params.id }, data }));
 });
-app.post('/api/medicines', async (req, res) => {
+app.post('/api/medicines', owner, async (req, res) => {
   const data = Medicine.parse(req.body);
   await checkMedicine(data);
   res.json(await db.medicine.create({ data }));
@@ -146,7 +155,7 @@ app.post('/api/sales', async (req, res) => {
 });
 
 // Void a wrong sale: stock goes back to its batches, the sale stays in history
-app.post('/api/sales/:id/void', async (req, res) => {
+app.post('/api/sales/:id/void', owner, async (req, res) => {
   const { reason } = z.object({ reason: text.max(200) }).parse(req.body);
   await db.$transaction(async (tx) => {
     const { count } = await tx.sale.updateMany({ where: { id: req.params.id, voidedAt: null }, data: { voidedAt: new Date(), voidReason: reason } });
@@ -157,27 +166,43 @@ app.post('/api/sales/:id/void', async (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/sales/today', async (req, res) => {
+app.get('/api/sales/today', owner, async (req, res) => {
   const from = new Date(`${today()}T00:00:00+03:00`);
   res.json(await db.sale.findMany({ where: { createdAt: { gte: from } }, orderBy: { createdAt: 'desc' } }));
 });
 
-purchases(app, db);
-backups(app, db);
+purchases(app, db, owner);
+backups(app, db, owner);
 
-const resources = {
-  categories: ['category', z.object({ name: text }), { name: 'asc' }],
-  expenses: ['expense', z.object({ description: text, amount: z.coerce.number().positive(), spentOn: z.string().date().transform((d) => new Date(d)) }), { spentOn: 'desc' }],
-};
-for (const [path, [model, schema, orderBy]] of Object.entries(resources)) {
-  app.get(`/api/${path}`, async (req, res) => res.json(await db[model].findMany({ orderBy })));
-  app.post(`/api/${path}`, async (req, res) => res.json(await db[model].create({ data: schema.parse(req.body) })));
-  app.put(`/api/${path}/:id`, async (req, res) => res.json(await db[model].update({ where: { id: req.params.id }, data: schema.parse(req.body) })));
-  app.delete(`/api/${path}/:id`, async (req, res) => res.json(await db[model].delete({ where: { id: req.params.id } })));
-}
-app.get('/api/batches', async (req, res) => res.json(await db.batch.findMany({ include: { medicine: { include: { category: true } } }, orderBy: { expiryDate: 'asc' } })));
-app.get('/api/sales', async (req, res) => res.json(await db.sale.findMany({ orderBy: { createdAt: 'desc' }, include: { items: { include: { batch: { include: { medicine: { include: { category: true } } } } } } } })));
-const profile = { username: true, fullName: true, phone: true, photo: true };
+// Categories belong to stock keeping, so only the owner works with them
+const Category = z.object({ name: text });
+app.get('/api/categories', owner, async (req, res) => res.json(await db.category.findMany({ orderBy: { name: 'asc' } })));
+app.post('/api/categories', owner, async (req, res) => res.json(await db.category.create({ data: Category.parse(req.body) })));
+app.put('/api/categories/:id', owner, async (req, res) => res.json(await db.category.update({ where: { id: req.params.id }, data: Category.parse(req.body) })));
+
+// Expenses: both roles record them, only the owner may edit or remove one
+const Expense = z.object({ description: text, amount: z.coerce.number().positive(), spentOn: z.string().date().transform((d) => new Date(d)) });
+app.get('/api/expenses', async (req, res) => res.json(await db.expense.findMany({ orderBy: { spentOn: 'desc' }, include: { user: { select: { fullName: true, username: true } } } })));
+app.post('/api/expenses', async (req, res) => res.json(await db.expense.create({ data: { ...Expense.parse(req.body), userId: req.userId } })));
+app.put('/api/expenses/:id', owner, async (req, res) => res.json(await db.expense.update({ where: { id: req.params.id }, data: Expense.parse(req.body) })));
+app.delete('/api/expenses/:id', owner, async (req, res) => res.json(await db.expense.delete({ where: { id: req.params.id } })));
+
+app.get('/api/batches', owner, async (req, res) => res.json(await db.batch.findMany({ include: { medicine: { include: { category: true } } }, orderBy: { expiryDate: 'asc' } })));
+app.get('/api/sales', async (req, res) => {
+  // The owner sees the whole shop; a seller sees only the sales they made
+  const list = await db.sale.findMany({
+    where: req.role === 'owner' ? undefined : { userId: req.userId },
+    orderBy: { createdAt: 'desc' },
+    include: {
+      user: { select: { fullName: true, username: true } },
+      items: { include: { batch: { include: { medicine: { include: { category: true } } } } } },
+    },
+  });
+  // A seller gets their own history, but never a buying price
+  if (req.role === 'owner') return res.json(list);
+  res.json(list.map((s) => ({ ...s, items: s.items.map((i) => ({ ...i, unitCost: undefined, batch: { ...i.batch, unitCost: undefined } })) })));
+});
+const profile = { username: true, fullName: true, phone: true, photo: true, role: true };
 app.get('/api/me', async (req, res) => res.json(await db.user.findUnique({ where: { id: req.userId }, select: profile })));
 app.put('/api/me', async (req, res) => {
   const data = z.object({ fullName: z.string().trim().min(1), phone: z.string().trim().default('') }).parse(req.body);
@@ -202,7 +227,7 @@ app.put('/api/password', async (req, res) => {
 });
 
 // Start afresh: password + typed confirmation, backup first, login is kept
-app.post('/api/reset', async (req, res) => {
+app.post('/api/reset', owner, async (req, res) => {
   const { password, confirm, scope } = z.object({ password: z.string(), confirm: z.string(), scope: z.enum(['activity', 'all']) }).parse(req.body);
   if (confirm !== 'RESET') throw fail('Type RESET to confirm');
   const user = await db.user.findUnique({ where: { id: req.userId } });
@@ -222,6 +247,67 @@ app.post('/api/reset', async (req, res) => {
     await tx.$executeRawUnsafe('ALTER SEQUENCE "Sale_receiptNo_seq" RESTART WITH 1');
   }, { timeout: 60000 });
   res.json({ ok: true, file });
+});
+
+// Staff accounts: the owner creates sellers and hands them their password.
+const staff = { id: true, username: true, fullName: true, phone: true, role: true, isActive: true };
+const loginName = z.string().trim().toLowerCase().min(3).max(32).regex(/^[a-z0-9._-]+$/, 'Use letters, numbers, dot, dash or underscore');
+const words = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const newPassword = () => Array.from({ length: 10 }, () => words[crypto.randomInt(words.length)]).join('');
+
+app.get('/api/users', owner, async (req, res) => {
+  const now = new Date();
+  const [users, live, sold] = await Promise.all([
+    db.user.findMany({ select: staff, orderBy: { username: 'asc' } }),
+    db.session.groupBy({ by: ['userId'], where: { expiresAt: { gt: now } }, _count: true }),
+    db.sale.groupBy({ by: ['userId'], _count: true }),
+  ]);
+  const online = new Set(live.map((s) => s.userId));
+  const counts = new Map(sold.map((s) => [s.userId, s._count]));
+  res.json(users.map((u) => ({ ...u, online: online.has(u.id), sales: counts.get(u.id) || 0 })));
+});
+
+app.post('/api/users', owner, async (req, res) => {
+  const { username, fullName, phone, role } = z.object({
+    username: loginName, fullName: text, phone: z.string().trim().default(''),
+    role: z.enum(['owner', 'seller']).default('seller'),
+  }).parse(req.body);
+  if (await db.user.findUnique({ where: { username } })) throw fail('That username is already taken', 409);
+  // The server invents the password; the owner writes it down and hands it over
+  const password = newPassword();
+  const user = await db.user.create({ data: { username, fullName, phone, role, passwordHash: await bcrypt.hash(password, 12) }, select: staff });
+  res.json({ user, password });
+});
+
+app.put('/api/users/:id', owner, async (req, res) => {
+  const data = z.object({ fullName: text, phone: z.string().trim().default(''), role: z.enum(['owner', 'seller']), isActive: z.boolean() }).parse(req.body);
+  if (req.params.id === req.userId && (data.role !== 'owner' || !data.isActive)) throw fail('You cannot change your own role or lock yourself out');
+  const before = await db.user.findUnique({ where: { id: req.params.id }, select: { role: true } });
+  if (!before) throw fail('That user no longer exists', 404);
+  if (before.role === 'owner' && (data.role !== 'owner' || !data.isActive) && (await db.user.count({ where: { role: 'owner', isActive: true } })) < 2)
+    throw fail('The shop needs at least one active owner');
+  const user = await db.user.update({ where: { id: req.params.id }, data, select: staff });
+  if (!data.isActive) await db.session.deleteMany({ where: { userId: user.id } });
+  res.json(user);
+});
+
+app.post('/api/users/:id/password', owner, async (req, res) => {
+  const password = newPassword();
+  const user = await db.user.update({ where: { id: req.params.id }, data: { passwordHash: await bcrypt.hash(password, 12) }, select: staff });
+  // A new password signs that person out everywhere, unless the owner did it to themselves
+  if (user.id !== req.userId) await db.session.deleteMany({ where: { userId: user.id } });
+  res.json({ user, password });
+});
+
+app.delete('/api/users/:id', owner, async (req, res) => {
+  if (req.params.id === req.userId) throw fail('You cannot delete your own account');
+  const user = await db.user.findUnique({ where: { id: req.params.id }, select: { role: true } });
+  if (!user) throw fail('That user no longer exists', 404);
+  if (user.role === 'owner' && (await db.user.count({ where: { role: 'owner' } })) < 2) throw fail('The shop needs at least one owner');
+  // Sales keep the seller's name, so an account that sold anything is disabled, not deleted
+  if (await db.sale.count({ where: { userId: req.params.id } })) throw fail('This user made sales, so turn the account off instead of deleting it', 409);
+  await db.user.delete({ where: { id: req.params.id } });
+  res.json({ ok: true });
 });
 
 app.use((err, req, res, next) => {

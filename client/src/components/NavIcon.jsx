@@ -11,6 +11,7 @@ const paths = {
   Expenses: 'M3 7h16a2 2 0 0 1 2 2v10H5a2 2 0 0 1-2-2zM3 7l13-4v4M16 14h.01',
   Reports: 'M4 3h16v18H4zM8 16v-4M12 16V8M16 16v-6',
   Settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',
+  Users: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M17 4.5a4 4 0 0 1 0 7.5M18 21v-2a5 5 0 0 0-2-4.1',
 };
 
 export default function NavIcon({ name }) {

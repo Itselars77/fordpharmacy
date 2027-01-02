@@ -2,7 +2,7 @@ import { useState } from 'react';
 import ReportSheet from '../components/ReportSheet.jsx';
 import { Table, Form, Modal, api, tzs, day, toast } from '../lib.jsx';
 
-export default function Expenses({ expenses = [], reload, selectedDate }) {
+export default function Expenses({ expenses = [], reload, selectedDate, canDelete = false }) {
   const [open, setOpen] = useState(false);
   const [printing, setPrinting] = useState(false);
   const today = day(Date.now());
@@ -43,22 +43,26 @@ export default function Expenses({ expenses = [], reload, selectedDate }) {
           <button className="primary" style={{ width: 'auto' }} onClick={() => setOpen(true)}>+ Record expense</button>
         </div>
       </div>
-      {printing && <ReportSheet title="Expenses Report" period={activeDate} onDone={() => setPrinting(false)} summary={[['Records', dayExpenses.length], ['Day total', tzs(dayTotal)], ['This month', tzs(totalMonth)]]} head={['Date', 'Description', 'Amount']} rows={dayExpenses.map((e) => [day(e.spentOn), e.description, tzs(e.amount)])} />}
+      {printing && <ReportSheet title="Expenses Report" period={activeDate} onDone={() => setPrinting(false)} summary={[['Records', dayExpenses.length], ['Day total', tzs(dayTotal)], ['This month', tzs(totalMonth)]]} head={['Date', 'Description', 'Recorded by', 'Amount']} rows={dayExpenses.map((e) => [day(e.spentOn), e.description, e.user?.fullName || e.user?.username || '-', tzs(e.amount)])} />}
 
       <Table
-        head={['Date', 'Description', 'Amount (TZS)', 'Actions']}
+        head={['Date', 'Description', 'Recorded by', 'Amount (TZS)', 'Actions']}
         rows={dayExpenses.map((e) => ({
-          id: e.id, search: `${e.description} ${day(e.spentOn)}`,
+          id: e.id, search: `${e.description} ${day(e.spentOn)} ${e.user?.fullName || ''}`,
           cells: [
             day(e.spentOn),
             <strong>{e.description}</strong>,
+            e.user?.fullName || e.user?.username || '-',
             <span style={{ fontWeight: 700, color: 'var(--ink)' }}>{tzs(e.amount)}</span>,
-            <button className="btn-sm btn-bad" onClick={async () => { if (confirm('Delete this expense?')) { try { await api(`/expenses/${e.id}`, null, 'DELETE'); reload(); toast('Expense deleted'); } catch (err) { toast(err.message, 'error'); } } }}>Delete</button>
+            // A seller may add and view expenses, but only the owner removes them
+            canDelete
+              ? <button className="btn-sm btn-bad" onClick={async () => { if (confirm('Delete this expense?')) { try { await api(`/expenses/${e.id}`, null, 'DELETE'); reload(); toast('Expense deleted'); } catch (err) { toast(err.message, 'error'); } } }}>Delete</button>
+              : <span className="tag">View only</span>
           ]
         }))}
         foot={
           <tr className="table-total-row">
-            <td colSpan="3">
+            <td colSpan="4">
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span className="tag" style={{ background: 'var(--green)', color: '#fff' }}>DAY EXPENSES</span>
                 <span>Total expenses recorded for <strong>{activeDate}</strong> ({dayExpenses.length} entries)</span>
